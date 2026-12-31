@@ -1,9 +1,9 @@
 export type ChallengeDifficulty = 'easy' | 'hard' | 'impossible'
 
 export const CHALLENGE_REWARDS = {
-  easy: { dna: 100, label: 'Easy Climb', height: 22 },
-  hard: { dna: 500, label: 'Hard Climb', height: 34 },
-  impossible: { dna: 1000, label: 'Impossible Lava Climb', height: 46 },
+  easy: { dna: 100, label: 'The short climb', height: 14 },
+  hard: { dna: 500, label: 'The long climb', height: 34 },
+  impossible: { dna: 1000, label: 'The whole shaft', height: 58 },
 } as const
 
 const STORAGE_NEON_UNLOCKED = 'ap3x-neon-slider-unlocked'
@@ -97,46 +97,30 @@ export function isChallengeRewardClaimable(difficulty: ChallengeDifficulty): boo
   return lastClaimedPeriod !== currentPeriod
 }
 
-/**
- * Claims the daily DNA reward for a difficulty and unlocks the Neon Slider if Impossible is beaten.
- */
-export function claimChallengeReward(difficulty: ChallengeDifficulty): {
-  dnaAwarded: number
-  cosmeticUnlocked: boolean
-} {
-  const isClaimable = isChallengeRewardClaimable(difficulty)
-  const currentPeriod = getCurrentPacificPeriodId()
+export interface ChallengeReward {
+  /** 0 when today's DNA for this course was already claimed. */
+  dna: number
+  /** True only the first time Impossible is beaten. */
+  unlocked: boolean
+}
 
-  let dnaAwarded = 0
-  let cosmeticUnlocked = false
-
-  if (isClaimable) {
-    dnaAwarded = CHALLENGE_REWARDS[difficulty].dna
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`${STORAGE_CLAIM_PREFIX}${difficulty}`, currentPeriod)
-    }
-  }
-
-  // Check one-time Rare Neon Color Bar permanent unlock on Impossible
-  if (difficulty === 'impossible') {
-    if (!isNeonSliderUnlocked()) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(STORAGE_NEON_UNLOCKED, 'true')
-      }
-      cosmeticUnlocked = true
-    }
-  }
-
-  return { dnaAwarded, cosmeticUnlocked }
+/** Records a finished course. Call this only once its DNA is safely saved. */
+export function markChallengeBeaten(difficulty: ChallengeDifficulty) {
+  localStorage.setItem(`${STORAGE_CLAIM_PREFIX}${difficulty}`, getCurrentPacificPeriodId())
+  if (difficulty === 'impossible') localStorage.setItem(STORAGE_NEON_UNLOCKED, 'true')
 }
 
 /**
- * Checks if the Rare Neon Color Bar / Glow Slider is permanently unlocked.
+ * Whether Impossible has ever been beaten on this browser.
+ * That permanently unlocks both the neon glow slider and the demon horns.
  */
-export function isNeonSliderUnlocked(): boolean {
+export function isImpossibleBeaten(): boolean {
   if (typeof window === 'undefined') return false
   return localStorage.getItem(STORAGE_NEON_UNLOCKED) === 'true'
 }
+
+/** Surface brightness at 100% on the glow bar. Much higher and the body burns out into a flat shape. */
+export const GLOW_STRENGTH = 0.95
 
 /**
  * Gets saved neon glow intensity (0.0 to 1.0).

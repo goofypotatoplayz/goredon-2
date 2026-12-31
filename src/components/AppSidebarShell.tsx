@@ -41,8 +41,8 @@ interface NavItemDef {
 // 404. Only the shipped dashboard route is listed; add yours as you create them,
 // e.g. `src/routes/app/items.tsx` → { href: '/app/items', label: 'Items' }.
 const NAV_ITEMS: NavItemDef[] = [
-  { href: '/', icon: <Rocket className="h-4 w-4" />, label: 'Flight Deck' },
-  { href: '/app', icon: <Compass className="h-4 w-4" />, label: 'Mission Terminal', active: true },
+  { href: '/', icon: <Rocket className="h-4 w-4" />, label: 'The game' },
+  { href: '/app', icon: <Compass className="h-4 w-4" />, label: 'Dashboard', active: true },
 ]
 
 function NavItem({ item, collapsed }: { item: NavItemDef; collapsed: boolean }) {
@@ -109,7 +109,7 @@ export function AppSidebarShell() {
               <div className="flex items-center justify-center h-7 w-7 rounded-md bg-primary text-primary-foreground text-xs font-bold shrink-0">
                 A
               </div>
-              <span className="flex-1 font-semibold text-sm truncate font-mono">AP3X</span>
+              <span className="flex-1 font-semibold text-sm truncate font-mono">GORE-DON</span>
             </>
           )}
           <Tooltip>

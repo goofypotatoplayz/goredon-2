@@ -2,38 +2,32 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Mesh, MeshBasicMaterial, Vector3 } from 'three'
+import { firstPersonOnly } from '@/lib/filming'
 
-export type GameMap = 'ship' | 'park' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
+export type GameMap = 'ship' | 'cargo' | /** Everything there is to play BTM on */ 'mall' | 'sandbox' | /** A playroom, and people a tenth of the size */ 'colossal' | /** Dinner, in the dark */ 'lastcall' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
 
 const TravelContext = createContext({
   map: 'ship' as GameMap,
+  /** Where the player is heading; equals `map` unless a trip is in progress. */
+  destination: 'ship' as GameMap,
   busy: false,
-  travel: () => {},
   teleportToMap: (_target: GameMap) => {},
-  respawnToShip: () => {},
   fade: { current: 0 },
-  audio: { current: null as AudioContext | null },
 })
 
 export const useMapTravel = () => useContext(TravelContext)
 
 export function MapTravelProvider({ children }: { children: ReactNode }) {
   const [map, setMap] = useState<GameMap>('ship')
-  const busyRef = useRef(false)
+  const [destination, setDestination] = useState<GameMap>('ship')
   const [busy, setBusy] = useState(false)
   const fade = useRef(0)
-  const locked = useRef(false)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-  const audio = useRef<AudioContext | null>(null)
 
-  useEffect(() => () => {
-    timers.current.forEach(clearTimeout)
-    void audio.current?.close()
-  }, [])
-
+  // Nothing clears these on the way out. Anything still loading hides the whole page for a moment, which looks just like leaving it, and whoever had already set off never arrived.
   const teleportToMap = (target: GameMap) => {
     timers.current.forEach(clearTimeout)
-    locked.current = true
+    setDestination(target)
     setBusy(true)
     fade.current = performance.now()
 
@@ -43,99 +37,38 @@ export function MapTravelProvider({ children }: { children: ReactNode }) {
       }, 700),
       setTimeout(() => {
         fade.current = 0
-        locked.current = false
         setBusy(false)
         timers.current = []
       }, 1600),
     ]
   }
 
-  const travel = () => {
-    if (locked.current) return
-    locked.current = true
-    setBusy(true)
-    fade.current = performance.now()
-
-    if (!audio.current) audio.current = new AudioContext()
-    const ctx = audio.current
-    void ctx.resume().catch(() => {})
-
-    // Descending engine, landing thump, then arrival chime.
-    ;[
-      [65, 28, 2.1, 0.12, 0],
-      [95, 36, 0.45, 0.18, 1.35],
-      [660, 880, 0.5, 0.035, 2.3],
-    ].forEach(([from, to, duration, volume, delay]) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      const start = ctx.currentTime + delay
-      osc.type = delay > 2 ? 'sine' : 'triangle'
-      osc.frequency.setValueAtTime(from, start)
-      osc.frequency.exponentialRampToValueAtTime(to, start + duration)
-      gain.gain.setValueAtTime(0.001, start)
-      gain.gain.linearRampToValueAtTime(volume, start + 0.1)
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration)
-      osc.connect(gain).connect(ctx.destination)
-      osc.start(start)
-      osc.stop(start + duration + 0.05)
-      osc.onended = () => {
-        osc.disconnect()
-        gain.disconnect()
-      }
-    })
-
-    timers.current = [
-      setTimeout(() => setMap(m => (m === 'ship' ? 'park' : 'ship')), 1100),
-      setTimeout(() => {
-        fade.current = 0
-        locked.current = false
-        setBusy(false)
-        timers.current = []
-      }, 3100),
-    ]
-  }
-
-  // Instant emergency respawn back to ship upon suit destruction
-  const respawnToShip = () => {
-    timers.current.forEach(clearTimeout)
-    locked.current = true
-    setBusy(true)
-    fade.current = performance.now()
-
-    timers.current = [
-      setTimeout(() => {
-        setMap('ship')
-      }, 800),
-      setTimeout(() => {
-        fade.current = 0
-        locked.current = false
-        setBusy(false)
-        timers.current = []
-      }, 2400),
-    ]
-  }
-
   return (
-    <TravelContext.Provider value={{ map, busy, travel, teleportToMap, respawnToShip, fade, audio }}>
+    <TravelContext.Provider value={{ map, destination, busy, teleportToMap, fade }}>
       {children}
     </TravelContext.Provider>
   )
 }
 
-export function MapSlots() {
-  const { map, busy, travel } = useMapTravel()
+const SLOTS = [
+  { name: 'Lift shaft', note: 'Climb it for DNA. Mind the melt.' },
+  { name: 'Cargo hold', note: 'Three of them loose.' },
+  { name: 'Be the Monster', note: 'BTM. One of you turns into it. A mall, a missile silo, a war. Vote, then three minutes.' },
+  { name: 'Sandbox', note: 'No clock and nobody stays dead. Be any monster. Pull all the levers.' },
+  { name: 'Colossal', note: 'A bedroom in 1986, a lot of bricks, and a button that makes you eleven centimetres tall. Mind the giants, and the hoover.' },
+  { name: 'Last Call', note: 'A round table, one light, three cups, and one of them is poisoned. He would like you to drink up.' },
+]
+
+/** One plate for each way off the crew deck, numbered like the hatches themselves. The same slots are on the wrist watch. */
+export function MapSlots({ onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall }: { onOpenChallenges: () => void; onCargo: () => void; onMonster: () => void; onSandbox: () => void; onColossal: () => void; onLastCall: () => void }) {
+  const { busy, destination } = useMapTravel()
+  const here = destination === 'cargo' ? 1 : destination === 'mall' ? 2 : destination === 'sandbox' ? 3 : destination === 'colossal' ? 4 : destination === 'lastcall' ? 5 : destination.startsWith('challenge-') ? 0 : -1
   return (
     <div className="mt-4 grid gap-2">
-      {[0, 1, 2].map(i => (
-        <button
-          key={i}
-          type="button"
-          disabled={busy || i > 0}
-          onClick={travel}
-          className="rounded-md border border-[#c5ffd3]/40 p-3 text-left text-xs disabled:opacity-40"
-        >
-          <span className="block font-mono">SLOT {i + 1}</span>
-          {i ? 'Coming soon' : busy ? 'Travelling…' : map === 'park' ? 'Call ship' : 'Park'}
+      {SLOTS.map(({ name, note }, i) => (
+        <button key={name} type="button" disabled={busy || i > 0 && i === here} aria-current={i === here || undefined} onClick={[onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall][i]} className="key flex items-stretch gap-3 !py-2.5 text-left">
+          <span className="grid w-14 shrink-0 place-content-center border-r border-current/25 pr-3 text-center text-sm leading-none">Slot<span className="mt-0.5 block font-stencil text-3xl leading-none">{i + 1}</span></span>
+          <span className="min-w-0 self-center"><span className="block font-stencil text-xl leading-tight">{name}</span><span className="block text-sm leading-snug opacity-80">{busy ? 'On the way' : i === here ? 'You are in it.' : note}</span></span>
         </button>
       ))}
     </div>
@@ -179,17 +112,16 @@ export function FullScreenTransitionOverlay() {
 }
 
 // Geometry, not HTML: rendered once per eye by WebXR. Oversized plane covers both eye frusta.
-export function VisorOverlay({ submerged }: { submerged: React.MutableRefObject<boolean> }) {
+export function VisorOverlay() {
   const mesh = useRef<Mesh>(null)
   const material = useRef<MeshBasicMaterial>(null)
   const { fade } = useMapTravel()
   const point = useRef(new Vector3())
 
-  useFrame(({ camera, gl }) => {
+  useFrame(({ camera }) => {
     if (!mesh.current || !material.current) return
-    const view = gl.xr.isPresenting ? gl.xr.getCamera() : camera
-    view.getWorldPosition(mesh.current.position)
-    view.getWorldQuaternion(mesh.current.quaternion)
+    camera.getWorldPosition(mesh.current.position)
+    camera.getWorldQuaternion(mesh.current.quaternion)
     point.current.set(0, 0, -0.18).applyQuaternion(mesh.current.quaternion)
     mesh.current.position.add(point.current)
 
@@ -203,22 +135,22 @@ export function VisorOverlay({ submerged }: { submerged: React.MutableRefObject<
         ? 1
         : Math.max(0, 1 - (elapsed - 2.1))
 
-    material.current.color.set(alpha > 0 ? '#000000' : '#056da3')
-    material.current.opacity = alpha > 0 ? alpha : submerged.current ? 0.38 : 0
-    mesh.current.visible = material.current.opacity > 0
+    material.current.opacity = alpha
+    mesh.current.visible = alpha > 0
   })
 
   return (
-    <mesh ref={mesh} renderOrder={10000} frustumCulled={false}>
+    <group ref={firstPersonOnly.ref}><mesh ref={mesh} renderOrder={10000} frustumCulled={false}>
       <planeGeometry args={[8, 8]} />
       <meshBasicMaterial
         ref={material}
+        color="#000000"
         transparent
         opacity={0}
         depthTest={false}
         depthWrite={false}
         toneMapped={false}
       />
-    </mesh>
+    </mesh></group>
   )
 }

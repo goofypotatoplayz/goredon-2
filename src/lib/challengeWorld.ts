@@ -1,92 +1,92 @@
 import { Vector3 } from 'three'
 import { type ChallengeDifficulty, CHALLENGE_REWARDS } from './dailyReset'
+import { BODY_RADIUS, collideSolids, solidContact, solidFloor, stopInto, type Solid } from './solids'
 
 export interface PlatformDef {
   pos: [number, number, number]
   size: [number, number, number]
   rot?: [number, number, number]
-  isWall?: boolean
+  /** Falls away this many seconds after someone steps on it, then comes back */
+  crumbles?: number
 }
 
 export const TOWER_RADIUS = 8.4
 export const BOTTOM_LAVA_Y = -3.8
-export const CHALLENGE_GRAVITY = 4.8 // Low gravity in challenges for floaty, exciting parkour jumps
-export const CHALLENGE_JUMP_IMPULSE = 4.8
+export const CHALLENGE_GRAVITY = 9.81 // Same gravity as the ship
+// A 2.4m jump under normal gravity: platforms rise up to 2.2m, so a weaker jump could not finish a course
+export const CHALLENGE_JUMP_IMPULSE = 6.9
+/** Lava has no surface: feet sink this far in before it burns. */
+export const LAVA_BURN_DEPTH = 0.1
+
+/** How quickly each surface bleeds off speed in challenges, per second. Higher grips harder. */
+export const CHALLENGE_FRICTION = {
+  /** Feet on a platform with no walking input. */
+  ground: 14,
+  /** Feet on a platform while walking; kept lower so legs can still build speed. */
+  walking: 4,
+  /** Deliberate slide. */
+  sliding: 1.6,
+  /** A hand resting on any surface. */
+  hand: 20,
+  /** Hands or body pressed on a wall: slows sideways drift and falling. */
+  wall: 10,
+} as const
 
 // Cache courses per difficulty for deterministic geometry
-const courseCache: Partial<Record<ChallengeDifficulty, { platforms: PlatformDef[]; summitHeight: number }>> = {}
+const courseCache: Partial<Record<ChallengeDifficulty, { platforms: PlatformDef[]; summitHeight: number; solids: Solid[] }>> = {}
 
-export function getChallengePlatforms(difficulty: ChallengeDifficulty): { platforms: PlatformDef[]; summitHeight: number } {
+/** Metres per second the lava climbs once the player has left the start */
+export const LAVA_RISE: Record<ChallengeDifficulty, number> = { easy: 0, hard: 0.34, impossible: 0.5 }
+/** Seconds a crumbled platform stays away */
+export const CRUMBLED_SECONDS = 3
+
+interface CourseShape {
+  start: number
+  pads: number
+  size: number
+  thickness: number
+  rise: number
+  /** Turn around the tower from one platform to the next, radians */
+  turn: number
+  radius: (i: number) => number
+  /** The way round flips after this many platforms */
+  reverseEvery: number
+  crumbles: (i: number) => number | undefined
+  /** How far the last platform, beside the summit, sits below it */
+  lastDrop: number
+}
+const SHAPES: Record<ChallengeDifficulty, CourseShape> = {
+  // Big slabs nearly touching, low steps, and lava that stays put
+  easy: { start: 3, pads: 10, size: 2.4, thickness: 0.35, rise: 1.17, turn: 0.75, radius: () => 3.7, reverseEvery: Infinity, crumbles: () => undefined, lastDrop: 1.1 },
+  // Metre-wide pads with a real leap between them; every third one gives way
+  hard: { start: 1.8, pads: 15, size: 1, thickness: 0.3, rise: 2.02, turn: 0.78, radius: i => i === 1 ? 3.2 : 3.4 + (i % 3) * 0.45, reverseEvery: 8, crumbles: i => i % 3 === 0 ? 2.2 : undefined, lastDrop: 1.85 },
+  // Footholds barely wider than the player, all of them crumbling
+  impossible: { start: 1.5, pads: 26, size: 0.7, thickness: 0.26, rise: 2.1, turn: 0.8, radius: i => i === 1 ? 3 : 3.4 + (i % 4) * 0.3, reverseEvery: 6, crumbles: () => 1.4, lastDrop: 1.8 },
+}
+
+export function getChallengePlatforms(difficulty: ChallengeDifficulty): { platforms: PlatformDef[]; summitHeight: number; solids: Solid[] } {
   if (courseCache[difficulty]) return courseCache[difficulty]!
 
-  const isEasy = difficulty === 'easy'
-  const isHard = difficulty === 'hard'
+  const shape = SHAPES[difficulty]
   const targetHeight = CHALLENGE_REWARDS[difficulty].height
 
-  const platforms: PlatformDef[] = [
-    // Floating spawn platform in center with OPEN SPACE all around it
-    { pos: [0, 0, 0], size: isEasy ? [2.4, 0.35, 2.4] : isHard ? [2.1, 0.35, 2.1] : [1.9, 0.32, 1.9] },
-  ]
-
-  if (isEasy) {
-    // Easy: 11 stepping platforms, gentle 1.8m rise, 60deg spiral, generous 2.2m landing pads
-    for (let i = 1; i <= 11; i++) {
-      const a = (i * Math.PI) / 3
-      const radius = 2.2 + (i % 2) * 0.35
-      const py = i * 1.8
-      const px = Math.cos(a) * radius
-      const pz = Math.sin(a) * radius
-      platforms.push({
-        pos: [px, py, pz],
-        size: [2.2, 0.35, 2.2],
-      })
-    }
-  } else if (isHard) {
-    // Hard: 16 stepping platforms with angled wall-run panels, 1.95m rise, size [1.8, 0.35, 1.8]
-    for (let i = 1; i <= 16; i++) {
-      const a = i * 0.65
-      const radius = 2.7 + (i % 3) * 0.45
-      const py = i * 1.95
-      const px = Math.cos(a) * radius
-      const pz = Math.sin(a) * radius
-      platforms.push({
-        pos: [px, py, pz],
-        size: [1.8, 0.35, 1.8],
-        rot: [0, a, 0],
-      })
-      // Wall-run grip panels alongside gaps
-      if (i % 2 === 1) {
-        platforms.push({
-          pos: [px * 1.32, py + 0.9, pz * 1.32],
-          size: [3.2, 2.4, 0.25],
-          rot: [0, a + Math.PI / 2, 0],
-          isWall: true,
-        })
-      }
-    }
-  } else {
-    // Impossible: 21 stepping platforms up to 46m, 2.05m rise, size [1.5, 0.32, 1.5]
-    for (let i = 1; i <= 21; i++) {
-      const a = i * 0.82
-      const radius = 3.0 + (i % 4) * 0.55
-      const py = i * 2.05
-      const px = Math.cos(a) * radius
-      const pz = Math.sin(a) * radius
-      platforms.push({
-        pos: [px, py, pz],
-        size: [1.5, 0.32, 1.5],
-      })
-      // Wall-run grip panels
-      if (i % 2 === 1) {
-        platforms.push({
-          pos: [px * 1.25, py + 0.85, pz * 1.25],
-          size: [3.4, 2.6, 0.25],
-          rot: [0, a + Math.PI / 2, 0],
-          isWall: true,
-        })
-      }
-    }
+  // Floating spawn platform in center with OPEN SPACE all around it
+  const platforms: PlatformDef[] = [{ pos: [0, 0, 0], size: [shape.start, 0.35, shape.start] }]
+  let angle = 0
+  const around = (radius: number, height: number, crumbles?: number) => platforms.push({
+    pos: [Math.cos(angle) * radius, height, Math.sin(angle) * radius],
+    size: [shape.size, shape.thickness, shape.size],
+    rot: [0, -angle, 0],
+    crumbles,
+  })
+  const turn = (i: number) => { angle += shape.turn * (Math.floor((i - 1) / shape.reverseEvery) % 2 ? -1 : 1) }
+  for (let i = 1; i <= shape.pads; i++) {
+    turn(i)
+    around(shape.radius(i), i * shape.rise, shape.crumbles(i))
   }
+  // The summit slab is solid from below, so the climb ends on a step beside it.
+  turn(shape.pads + 1)
+  around(3.2 + shape.size / 2, targetHeight - shape.lastDrop)
 
   // Summit platform at the top
   platforms.push({
@@ -94,103 +94,92 @@ export function getChallengePlatforms(difficulty: ChallengeDifficulty): { platfo
     size: [5.2, 0.5, 5.2],
   })
 
-  const course = { platforms, summitHeight: targetHeight }
+  const solids: Solid[] = platforms.map(p => ({
+    x: p.pos[0],
+    z: p.pos[2],
+    hx: p.size[0] / 2,
+    hz: p.size[2] / 2,
+    bottom: p.pos[1] - p.size[1] / 2,
+    top: p.pos[1] + p.size[1] / 2,
+    yaw: p.rot?.[1],
+  }))
+  // Pedestal under the summit button. For hands it stops short of the button, so pressing down on
+  // the button is not mistaken for pushing off the pedestal.
+  const pedestal = { x: 0, z: 0, hx: 0.7, hz: 0.7, bottom: targetHeight + 0.25, round: true }
+  solids.push({ ...pedestal, top: targetHeight + 1.15, handsPass: true }, { ...pedestal, top: targetHeight + 0.9 })
+
+  const course = { platforms, summitHeight: targetHeight, solids }
   courseCache[difficulty] = course
   return course
 }
 
-/**
- * Hand collision / grip contact detection in challenges.
- * Allows gripping and pushing off tower walls and all climbing platforms!
- */
-export function challengeContact(point: Vector3, difficulty: ChallengeDifficulty): Vector3 | null {
-  const { platforms, summitHeight } = getChallengePlatforms(difficulty)
+/** Keeps track of the platforms that give way underfoot. Each player has their own. */
+export class Crumbling {
+  readonly pads: Array<{ index: number; solid: Solid; hold: number; /** Seconds since it was stepped on, 0 while untouched */ time: number }>
 
-  // 1. Cylindrical tower outer wall collision (radius ~8.4m, height from bottom lava to summit)
-  const dist = Math.hypot(point.x, point.z)
-  if (dist >= 8.0 && dist <= 8.65 && point.y >= BOTTOM_LAVA_Y - 0.5 && point.y <= summitHeight + 8) {
-    // Inward facing normal from cylindrical wall
-    return new Vector3(-point.x / dist, 0, -point.z / dist)
+  constructor(difficulty: ChallengeDifficulty) {
+    const { platforms, solids } = getChallengePlatforms(difficulty)
+    this.pads = platforms.flatMap((p, index) => p.crumbles ? [{ index, solid: solids[index], hold: p.crumbles, time: 0 }] : [])
+    this.reset()
   }
 
-  // 2. Check all platforms & wall-run panels
-  for (const p of platforms) {
-    const hx = p.size[0] / 2 + 0.12
-    const hy = p.size[1] / 2 + 0.12
-    const hz = p.size[2] / 2 + 0.12
+  reset() { this.pads.forEach(pad => { pad.time = 0; pad.solid.gone = false }) }
 
-    const dx = point.x - p.pos[0]
-    const dy = point.y - p.pos[1]
-    const dz = point.z - p.pos[2]
-
-    if (Math.abs(dx) <= hx && Math.abs(dy) <= hy && Math.abs(dz) <= hz) {
-      const ox = hx - Math.abs(dx)
-      const oy = hy - Math.abs(dy)
-      const oz = hz - Math.abs(dz)
-
-      if (oy <= ox && oy <= oz) {
-        return new Vector3(0, dy > 0 ? 1 : -1, 0)
-      } else if (ox <= oz) {
-        return new Vector3(dx > 0 ? 1 : -1, 0, 0)
-      } else {
-        return new Vector3(0, 0, dz > 0 ? 1 : -1)
+  update(dt: number, feet: Vector3) {
+    for (const pad of this.pads) {
+      if (!pad.time) {
+        if (Math.abs(feet.y - pad.solid.top) > 0.06 || solidFloor(feet, feet.y, [pad.solid]) !== pad.solid.top) continue
       }
+      pad.time += dt
+      pad.solid.gone = pad.time >= pad.hold
+      if (pad.time >= pad.hold + CRUMBLED_SECONDS) { pad.time = 0; pad.solid.gone = false }
     }
   }
-
-  return null
 }
 
-/**
- * Physical body collision for player in challenges:
- * - Outer cylindrical tower wall keeps player inside tower
- * - Landing on platforms
- * - Open space fall detection
- * - Bottom lava detection
- */
+// The wall is a 24-sided tube of radius 8.5, so its flats are nearest at about 8.43.
+const WALL_RADIUS = 8.42
+
+/** What a hand is touching: the tower wall, or any face of a platform, panel or the pedestal. */
+export function challengeContact(point: Vector3, difficulty: ChallengeDifficulty): Vector3 | null {
+  const dist = Math.hypot(point.x, point.z)
+  if (dist >= WALL_RADIUS - 0.12) return new Vector3(-point.x / dist, 0, -point.z / dist)
+  return solidContact(point, getChallengePlatforms(difficulty).solids)
+}
+
+/** Height of the surface under the player, or -Infinity over the pit. */
+export function challengeFloor(player: Vector3, difficulty: ChallengeDifficulty): number {
+  return solidFloor(player, player.y, getChallengePlatforms(difficulty).solids)
+}
+
+/** Body collision against the tower wall and every solid in the course. Lava is the only thing it passes through. */
 export function collideChallenge(
   player: Vector3,
   previous: Vector3,
   velocity: Vector3,
-  difficulty: ChallengeDifficulty
-): { floorHeight: number; inLava: boolean } {
-  const { platforms } = getChallengePlatforms(difficulty)
+  difficulty: ChallengeDifficulty,
+  height: number,
+  radius = BODY_RADIUS
+): { floorHeight: number; pressingWall: boolean; inLava: boolean } {
+  const { floor, pressing } = collideSolids(player, previous, velocity, getChallengePlatforms(difficulty).solids, height, radius)
+  let pressingWall = pressing
 
-  // 1. Tower Outer Wall Physical Collision - Hard boundary keeps player inside!
   const dist = Math.hypot(player.x, player.z)
-  const maxRadius = 8.15
+  const maxRadius = WALL_RADIUS - radius
   if (dist > maxRadius) {
-    player.x = (player.x / dist) * maxRadius
-    player.z = (player.z / dist) * maxRadius
-    const outwardVel = (velocity.x * player.x + velocity.z * player.z) / dist
-    if (outwardVel > 0) {
-      velocity.x -= (player.x / dist) * outwardVel * 0.9
-      velocity.z -= (player.z / dist) * outwardVel * 0.9
-    }
+    const inward = new Vector3(-player.x / dist, 0, -player.z / dist)
+    player.addScaledVector(inward, dist - maxRadius)
+    stopInto(velocity, inward)
+    pressingWall = true
   }
 
-  // 2. Platform floor / landing detection
-  let highestFloor = -999 // No floor by default: you fall through open space!
-  const playerRadius = 0.32
+  return { floorHeight: floor, pressingWall, inLava: player.y <= BOTTOM_LAVA_Y - LAVA_BURN_DEPTH }
+}
 
-  for (const p of platforms) {
-    if (p.isWall) continue // Wall panels provide handhold/grip, not walking floor
-    const hx = p.size[0] / 2 + playerRadius
-    const hz = p.size[2] / 2 + playerRadius
-    const topY = p.pos[1] + p.size[1] / 2
-
-    // Check if player's (x, z) is over this platform
-    if (Math.abs(player.x - p.pos[0]) <= hx && Math.abs(player.z - p.pos[2]) <= hz) {
-      if (previous.y >= topY - 0.35 && player.y >= topY - 0.45) {
-        if (topY > highestFloor) {
-          highestFloor = topY
-        }
-      }
-    }
-  }
-
-  // 3. Lava contact check: true if player falls into the bottom lava pool
-  const inLava = player.y <= BOTTOM_LAVA_Y + 0.45
-
-  return { floorHeight: highestFloor, inLava }
+/** Bleeds speed off along a surface; `surface` is one of CHALLENGE_FRICTION. */
+export function applyFriction(velocity: Vector3, rate: number, dt: number, onWall = false) {
+  const keep = Math.exp(-rate * dt)
+  velocity.x *= keep
+  velocity.z *= keep
+  if (onWall && velocity.y < 0) velocity.y *= keep // Slows falling, never a jump.
 }

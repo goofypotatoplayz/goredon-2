@@ -1,53 +1,27 @@
-import { useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
-import { Mesh, Vector3 } from 'three'
+import { RepeatWrapping, type Vector3 } from 'three'
 import interiorImage from '@/assets/synthetic-interior-original.png'
+import { fleshy } from '@/lib/fleshShader'
+import { bloodColour } from '@/lib/fleshTone'
+import { Rope } from './Rope'
 
-/** Actual supplied image; luminance preserves its folds while removing every red hue. */
-export function BlueInteriorMaterial({ attach }: { attach?: string }) {
-  const texture = useTexture(interiorImage)
-  return <meshStandardMaterial attach={attach} map={texture} roughness={0.48} onBeforeCompile={shader => {
+/** The supplied picture, as it was supplied, wet and with the light catching its folds. For anybody who would rather be blue, only its folds are kept. */
+export function FleshMaterial({ attach, wet = false }: { attach?: string; wet?: boolean }) {
+  const texture = useTexture(interiorImage, t => { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4 })
+  if (bloodColour === 'red') return <meshPhysicalMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.2 : 1.4} color={wet ? '#d9a59a' : '#e8bdb0'} roughness={wet ? 0.24 : 0.5} clearcoat={wet ? 0.85 : 0.2} clearcoatRoughness={0.16} emissive="#2a0503" emissiveIntensity={0.35} onBeforeCompile={shader => fleshy(shader, { grain: 0.35, fat: 0.8, veins: 0.5, bump: 0.6 })} customProgramCacheKey={() => 'flesh'} />
+  const [deep, pale] = wet ? ['0.012, 0.014, 0.1', '0.16, 0.34, 0.72'] : ['0.014, 0.03, 0.17', '0.2, 0.56, 0.92']
+  return <meshPhysicalMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.6 : 1.7} roughness={wet ? 0.2 : 0.46} clearcoat={wet ? 0.9 : 0.25} clearcoatRoughness={0.14} emissive="#050c3a" emissiveIntensity={0.4} onBeforeCompile={shader => {
+    // What was dark in the picture is muscle, what was light is whatever was holding it on, and there is something purple in between
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      float fold = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-      diffuseColor.rgb = mix(vec3(0.008, 0.035, 0.19), vec3(0.12, 0.66, 1.0), clamp(fold * 2.4, 0.0, 1.0));
+      float fold = clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 2.4, 0.0, 1.0);
+      diffuseColor.rgb = mix(mix(vec3(${deep}), vec3(0.075, 0.07, 0.36), smoothstep(0.08, 0.5, fold)), vec3(${pale}), smoothstep(0.42, 1.0, fold));
     `)
-  }} customProgramCacheKey={() => 'synthetic-blue-v1'} />
+    fleshy(shader, { grain: 0.5, fat: 0.8, veins: 0.6, bump: 0.7 })
+  }} customProgramCacheKey={() => `synthetic-blue-${wet}`} />
 }
 
-/** Fixed 18-segment synthetic conduit. World-space gravity, floor and max tether; no spawning. */
-export function SyntheticGuts({ open, origin }: { open: boolean; origin: () => Vector3 }) {
-  const nodes = useRef<Array<Mesh | null>>([])
-  const points = useRef(Array.from({ length: 19 }, () => new Vector3()))
-  const velocities = useRef(Array.from({ length: 19 }, () => new Vector3()))
-  const wasOpen = useRef(false)
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.025)
-    const anchor = origin()
-    if (open && !wasOpen.current) points.current.forEach((point, i) => { point.copy(anchor).add(new Vector3(Math.sin(i * 1.4) * 0.04, -i * 0.015, 0.05 + i * 0.014)); velocities.current[i].set(0, 0, 0.4) })
-    wasOpen.current = open
-    if (open) {
-      points.current[0].copy(anchor)
-      for (let i = 1; i < 19; i++) { const p = points.current[i], v = velocities.current[i]; v.y -= 9.81 * dt; v.multiplyScalar(Math.exp(-3 * dt)); p.addScaledVector(v, dt) }
-      for (let pass = 0; pass < 6; pass++) {
-        points.current[0].copy(anchor)
-        for (let i = 1; i < 19; i++) {
-          const p = points.current[i], previous = points.current[i - 1], offset = p.clone().sub(previous)
-          if (offset.length() > 0.065) p.copy(previous).add(offset.setLength(0.065))
-          p.y = Math.max(0.035, p.y)
-        }
-      }
-    }
-    nodes.current.forEach((mesh, i) => {
-      if (!mesh) return
-      mesh.visible = open
-      if (!open) return
-      const a = points.current[i], b = points.current[i + 1], direction = b.clone().sub(a)
-      mesh.position.copy(a).add(b).multiplyScalar(0.5)
-      mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), direction.clone().normalize())
-      mesh.scale.set(0.028, Math.max(0.001, direction.length()), 0.028)
-    })
-  })
-  return <>{Array.from({ length: 18 }, (_, i) => <mesh key={i} ref={node => { nodes.current[i] = node }} visible={false} raycast={() => {}}><cylinderGeometry args={[1, 1, 1, 8]} /><BlueInteriorMaterial /></mesh>)}</>
+/** A long loop of gut, thrown out of whatever has just been opened. */
+export function SyntheticGuts({ open, origin, side = 1 }: { open: boolean; origin: () => Vector3; side?: number }) {
+  return <Rope tie={from => { if (!open) return 'gone'; from.copy(origin()); return 'start' }} fling={(out, i) => { out.set(side * (0.35 + Math.sin(i * 0.9) * 0.6), 0.5, 0.7 + Math.cos(i * 1.7) * 0.4) }} />
 }

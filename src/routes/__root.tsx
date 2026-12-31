@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { THEME_CSS } from '@/lib/theme'
 import {
   HeadContent,
   Scripts,
@@ -51,14 +52,14 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1.0' },
-      { title: 'AP3X // VR Expedition' },
-      { name: 'description', content: 'WebXR zero-gravity locomotion and planetary exploration universe.' },
-      { name: 'theme-color', content: '#0a0a0a' },
+      { title: 'GORE-DON | Three crates came aboard' },
+      { name: 'description', content: 'A handmade VR horror game for your browser. Three things got loose in the cargo hold.' },
+      { name: 'theme-color', content: '#0e100f' },
       { property: 'og:type', content: 'website' },
-      { property: 'og:title', content: 'AP3X // VR Expedition' },
-      { property: 'og:description', content: 'WebXR zero-gravity locomotion and planetary exploration universe.' },
+      { property: 'og:title', content: 'GORE-DON | Three crates came aboard' },
+      { property: 'og:description', content: 'A handmade VR horror game for your browser. Three things got loose in the cargo hold.' },
       // Shared-shell SEO defaults — set these to the real brand/locale per app.
-      { property: 'og:site_name', content: 'AP3X' },
+      { property: 'og:site_name', content: 'GORE-DON' },
       { property: 'og:locale', content: 'en_US' },
       { name: 'twitter:card', content: 'summary_large_image' },
     ],
@@ -78,6 +79,8 @@ function RootDocument({ children }: { children: ReactNode }) {
             flash-of-wrong-theme. Do not move below <HeadContent />. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <HeadContent />
+        {/* The colours every screen in the game is lit in, shared with the watch and the wall monitors */}
+        <style dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
         {/*
           WebSite + Organization entity (rendered on every page, once at the root).
           Gives Google's Knowledge Graph + AI answer engines explicit, machine-
@@ -90,8 +93,8 @@ function RootDocument({ children }: { children: ReactNode }) {
             __html: JSON.stringify({
               '@context': 'https://schema.org',
               '@graph': [
-                { '@type': 'WebSite', name: 'AP3X', url: '/' },
-                { '@type': 'Organization', name: 'AP3X', url: '/', sameAs: [] },
+                { '@type': 'WebSite', name: 'GORE-DON', url: '/' },
+                { '@type': 'Organization', name: 'GORE-DON', url: '/', sameAs: [] },
               ],
             }),
           }}

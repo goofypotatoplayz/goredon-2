@@ -1,985 +1,363 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Text } from '@react-three/drei'
-import { Color } from 'three'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { FONTS, Text } from './GameText'
+import { Group, Vector3 } from 'three'
+import { THEME } from '@/lib/theme'
 import { uiClick } from '@/lib/uiAudio'
-import {
-  vrMultiplayer,
-  getSavedUsername,
-  saveUsername,
-  type NetworkPlayer,
-  type FriendRequest,
-} from '@/lib/multiplayer'
+import { useMapTravel, type GameMap } from './MapTravel'
+import { LOBBY_BOARD } from '@/lib/lobbyBoard'
+import { MAX_PLAYERS, vrMultiplayer, type ConnectionStatus } from '@/lib/multiplayer'
+import { MAX_NAME } from '@/lib/playerName'
 import { toast } from 'sonner'
+import { climb, CURSE_IDS, CURSES, payFor, timesFor, type Curse } from '@/lib/curses'
+import type { ChallengeDifficulty } from '@/lib/dailyReset'
+import { useClimb } from './Curses'
 
-type BoardTab = 'players' | 'room' | 'pending' | 'friends' | 'username'
+type BoardTab = 'players' | 'maps' | 'room' | 'pending' | 'friends' | 'username'
+export type Touchable = { group: RefObject<Group | null>; width: number; height: number; press: () => void }
 
-export function VRLobbyBoard({
-  position = [-5.6, 2.1, 1.2] as [number, number, number],
-  rotation = [0, 0.42, 0] as [number, number, number],
-}: {
-  position?: [number, number, number]
-  rotation?: [number, number, number]
+const LIT = THEME.screen
+const BONE = THEME.text
+const DARK = THEME.ink
+const MAX_CODE = 8
+/** How close a fingertip must be to a button's face to press it, in board units. */
+const TOUCH_DEPTH = 0.09
+
+const STATUS: Record<ConnectionStatus, { label: string; color: string }> = {
+  connecting: { label: 'RAISING THE SHIP...', color: THEME.screen },
+  online: { label: 'LINE OPEN', color: BONE },
+  full: { label: 'NO BUNKS LEFT', color: THEME.warn },
+  offline: { label: 'LINE DEAD. RETRYING', color: THEME.warn },
+}
+
+export const TouchContext = createContext<Set<Touchable>>(new Set())
+
+/** One button for both worlds: a single pointer press on screen, a fingertip tap in a headset. */
+export function BoardButton({ x = 0, y, width, height, label, fontSize = 0.062, color = THEME.screenDim, textColor = BONE, onPress, children }: {
+  x?: number
+  y: number
+  width: number
+  height: number
+  label?: string
+  fontSize?: number
+  color?: string
+  textColor?: string
+  onPress: () => void
+  children?: ReactNode
 }) {
-  const [tab, setTab] = useState<BoardTab>('players')
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
-  const [typedCode, setTypedCode] = useState('')
-  const [typedUsername, setTypedUsername] = useState(getSavedUsername())
-  const [showRoomKeyboard, setShowRoomKeyboard] = useState(false)
-  const [, setRosterRevision] = useState(0)
-
+  const group = useRef<Group>(null)
+  const touchables = useContext(TouchContext)
+  const press = useRef(onPress)
+  useEffect(() => { press.current = onPress })
   useEffect(() => {
-    return vrMultiplayer.subscribe(() => {
-      setRosterRevision(r => r + 1)
-    })
-  }, [])
-
-  const playersList = useMemo(() => {
-    return Array.from(vrMultiplayer.players.values())
-  }, [vrMultiplayer.players])
-
-  const pendingRequests = vrMultiplayer.pendingRequests
-  const friendsList = vrMultiplayer.friends
-  const currentRoom = vrMultiplayer.currentRoom
-
-  const handleCreatePrivate = () => {
-    uiClick()
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    let code = ''
-    for (let i = 0; i < 4; i++) {
-      code += chars[Math.floor(Math.random() * chars.length)]
-    }
-    vrMultiplayer.joinRoom(code)
-    toast.success(`Created private VR room: ${code}`)
-  }
-
-  const handleJoinTypedRoom = () => {
-    uiClick()
-    if (!typedCode.trim()) {
-      toast.info('Please type a room code first')
-      return
-    }
-    const code = typedCode.trim().toUpperCase()
-    vrMultiplayer.joinRoom(code)
-    toast.success(`Joined room: ${code}`)
-    setTypedCode('')
-    setShowRoomKeyboard(false)
-  }
-
-  const handleKeyPress = (char: string) => {
-    uiClick()
-    if (char === 'CLR') {
-      setTypedCode('')
-    } else if (char === 'DEL') {
-      setTypedCode(prev => prev.slice(0, -1))
-    } else if (typedCode.length < 8) {
-      setTypedCode(prev => prev + char)
-    }
-  }
-
-  const handleUsernameKey = (char: string) => {
-    uiClick()
-    if (char === 'CLR') {
-      setTypedUsername('')
-    } else if (char === 'DEL') {
-      setTypedUsername(prev => prev.slice(0, -1))
-    } else if (typedUsername.length < 14) {
-      setTypedUsername(prev => prev + char)
-    }
-  }
-
-  const handleSaveUsername = () => {
-    uiClick()
-    if (!typedUsername.trim()) {
-      toast.info('Username cannot be empty')
-      return
-    }
-    vrMultiplayer.setUsername(typedUsername.trim())
-    toast.success(`Meta username saved: ${typedUsername.trim()}`)
-  }
-
-  const selectedPlayer = playersList.find(p => p.id === selectedPlayerId)
+    const touchable: Touchable = { group, width, height, press: () => { uiClick(); press.current() } }
+    touchables.add(touchable)
+    return () => { touchables.delete(touchable) }
+  }, [touchables, width, height])
 
   return (
-    // Scaled down multiplayer board (scale 0.72) for a smaller, cleaner footprint in the ship
-    <group position={position} rotation={rotation} scale={0.72}>
-      {/* Board Outer Metal Enclosure & Neon Cyan Border */}
-      <mesh position={[0, 0, -0.05]} castShadow receiveShadow>
-        <boxGeometry args={[3.6, 2.5, 0.1]} />
-        <meshStandardMaterial color="#0e171b" metalness={0.8} roughness={0.35} />
+    <group
+      ref={group}
+      position={[x, y, 0.03]}
+      onPointerDown={event => {
+        event.stopPropagation()
+        uiClick()
+        onPress()
+      }}
+    >
+      <mesh>
+        <boxGeometry args={[width, height, 0.02]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.35} roughness={0.5} />
       </mesh>
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[3.5, 2.4, 0.02]} />
-        <meshStandardMaterial color="#061114" roughness={0.5} />
-      </mesh>
-      {/* Cyan Neon Edge Trim */}
-      <mesh position={[0, 1.2, 0.01]}>
-        <boxGeometry args={[3.54, 0.03, 0.02]} />
-        <meshBasicMaterial color="#05cdff" />
-      </mesh>
-      <mesh position={[0, -1.2, 0.01]}>
-        <boxGeometry args={[3.54, 0.03, 0.02]} />
-        <meshBasicMaterial color="#05cdff" />
-      </mesh>
-      {[-1.76, 1.76].map(x => (
-        <mesh key={x} position={[x, 0, 0.01]}>
-          <boxGeometry args={[0.03, 2.42, 0.02]} />
-          <meshBasicMaterial color="#05cdff" />
-        </mesh>
-      ))}
-
-      {/* Header Banner - "AP3X // VR LOBBY SOCIAL HUB" Removed as requested */}
-      <group position={[0, 0.98, 0.02]}>
-        <Text position={[-1.5, 0.08, 0]} fontSize={0.095} color="#05cdff" anchorX="left">
-          {`CURRENT ROOM: ${currentRoom}`}
+      {label && (
+        <Text raycast={() => {}} position={[0, 0, 0.015]} fontSize={fontSize} color={textColor} anchorX="center" anchorY="middle">
+          {label}
         </Text>
-        <Text position={[1.5, 0.08, 0]} fontSize={0.085} color="#c5ffd3" anchorX="right">
-          {`${playersList.length}/20 PLAYERS ONLINE`}
-        </Text>
-        <mesh position={[0, -0.06, 0]}>
-          <boxGeometry args={[3.3, 0.012, 0.01]} />
-          <meshBasicMaterial color="#1a353c" />
-        </mesh>
-      </group>
+      )}
+      {children}
+    </group>
+  )
+}
 
-      {/* Navigation Tabs (Large VR Touch Buttons with both onClick and onPointerDown) */}
-      <group position={[0, 0.78, 0.02]}>
-        {[
-          { id: 'players' as const, label: `PLAYERS (${playersList.length}/20)` },
-          { id: 'room' as const, label: 'ROOM KEYBOARD' },
-          {
-            id: 'pending' as const,
-            label: pendingRequests.length > 0 ? `PENDING (${pendingRequests.length}!)` : 'PENDING',
-          },
-          { id: 'friends' as const, label: `FRIENDS (${friendsList.length})` },
-          { id: 'username' as const, label: 'META USERNAME' },
-        ].map((t, idx) => {
-          const active = tab === t.id
-          const btnX = (idx - 2) * 0.66
-          const handleTabClick = (e: { stopPropagation: () => void }) => {
-            e.stopPropagation()
-            uiClick()
-            setTab(t.id)
-            if (t.id === 'room') setShowRoomKeyboard(true)
-          }
-          return (
-            <group
-              key={t.id}
-              position={[btnX, 0, 0]}
-              onClick={handleTabClick}
-              onPointerDown={handleTabClick}
-            >
-              <mesh>
-                <boxGeometry args={[0.62, 0.12, 0.02]} />
-                <meshStandardMaterial
-                  color={active ? '#05cdff' : t.id === 'pending' && pendingRequests.length > 0 ? '#ffaa22' : '#14252a'}
-                  emissive={active ? '#027a99' : '#000000'}
-                  emissiveIntensity={0.5}
+function Label({ x = 0, y, size = 0.065, color = THEME.quiet, align = 'center', children }: { x?: number; y: number; size?: number; color?: string; align?: 'left' | 'center' | 'right'; children: string }) {
+  return (
+    <Text raycast={() => {}} position={[x, y, 0.045]} fontSize={size} color={color} anchorX={align} anchorY="middle">
+      {children}
+    </Text>
+  )
+}
+
+function Keyboard({ value, placeholder, symbol, onChange, limit }: { value: string; placeholder: string; symbol: string; onChange: (update: (previous: string) => string) => void; limit: number }) {
+  const rows = ['1234567890', 'QWERTYUIOP', `ASDFGHJKL${symbol}`, 'ZXCVBNM']
+  return (
+    <>
+      <mesh position={[0, 0.5, 0.02]}>
+        <boxGeometry args={[3.1, 0.24, 0.02]} />
+        <meshStandardMaterial color="#0c0d0a" roughness={0.3} />
+      </mesh>
+      <Label y={0.5} size={0.13} color={value ? LIT : '#5b7576'}>{value || placeholder}</Label>
+      {rows.map((row, rowIndex) =>
+        row.split('').map((key, i) => (
+          <BoardButton
+            key={key}
+            x={(i - 4.5) * 0.32}
+            y={0.25 - rowIndex * 0.21}
+            width={0.29}
+            height={0.18}
+            fontSize={0.09}
+            color="#10272c"
+            textColor="#e6dfcb"
+            label={key}
+            onPress={() => onChange(previous => (previous.length < limit ? previous + key : previous))}
+          />
+        ))
+      )}
+      <BoardButton x={0.98} y={-0.38} width={0.44} height={0.18} color={THEME.warnDim} textColor="#ffb3a6" label="DELETE" onPress={() => onChange(previous => previous.slice(0, -1))} />
+      <BoardButton x={1.45} y={-0.38} width={0.44} height={0.18} color={THEME.screenDim} textColor={THEME.screen} label="CLEAR" onPress={() => onChange(() => '')} />
+    </>
+  )
+}
+
+/** Fires the button a fingertip lands on. The finger has to lift off before it can press again. */
+export function useFingertips(controllers: Group[], fingerVisuals: RefObject<Array<Array<Group | null>>>, touchables: Set<Touchable>, /** Things worn on one wrist are only for the other hand */ only?: 'left' | 'right') {
+  const resting = useRef([false, false])
+  const tip = useMemo(() => new Vector3(), [])
+  const local = useMemo(() => new Vector3(), [])
+  useFrame(({ gl }) => {
+    if (!gl.xr.isPresenting) return
+    controllers.forEach((controller, hand) => {
+      const finger = fingerVisuals.current[hand]?.[1]
+      if (!controller.visible || !finger || only && (controller.userData.inputSource as XRInputSource | null)?.handedness !== only) { resting.current[hand] = false; return }
+      finger.updateWorldMatrix(true, false)
+      finger.localToWorld(tip.set(0, 0, -0.11))
+      let hit: Touchable | null = null
+      for (const touchable of touchables) {
+        const group = touchable.group.current
+        if (!group) continue
+        group.updateWorldMatrix(true, false)
+        group.worldToLocal(local.copy(tip))
+        if (Math.abs(local.x) < touchable.width / 2 && Math.abs(local.y) < touchable.height / 2 && Math.abs(local.z) < TOUCH_DEPTH) { hit = touchable; break }
+      }
+      if (hit && !resting.current[hand]) hit.press()
+      resting.current[hand] = !!hit
+    })
+  })
+}
+
+/** Everywhere there is to go, two across */
+const PLACES: readonly { map: GameMap; name: string; note: string; tint?: string }[] = [
+  { map: 'cargo', name: 'CARGO HOLD', note: 'THREE OF THEM LOOSE' }, { map: 'mall', name: 'BE THE MONSTER', note: 'BTM. BRING PEOPLE' }, { map: 'sandbox', name: 'SANDBOX', note: 'NO CLOCK, NO RULES' }, { map: 'colossal', name: 'COLOSSAL', note: 'BRICKS, GIANTS, AND YOU', tint: '#1f5f9c' }, { map: 'lastcall', name: 'LAST CALL', note: 'ONE OF THE CUPS IS POISONED', tint: '#4a1712' },
+  { map: 'challenge-easy', name: 'LIFT SHAFT: EASY', note: 'IT IS NOT' }, { map: 'challenge-hard', name: 'LIFT SHAFT: HARD', note: 'IT IS' }, { map: 'challenge-impossible', name: 'LIFT SHAFT: IMPOSSIBLE', note: 'HORNS AT THE TOP' },
+]
+/** There is only so much room on a button */
+const SHORT: Record<Curse, string> = { dark: 'PITCH BLACK', arm: 'ONE ARM', fast: 'HYPER MONSTERS', slip: 'SLIPPERY' }
+export function VRLobbyBoard({ controllers, fingerVisuals }: { controllers: Group[]; fingerVisuals: RefObject<Array<Array<Group | null>>> }) {
+  const { teleportToMap, busy } = useMapTravel()
+  const [tab, setTab] = useState<BoardTab>('players'), { wanted } = useClimb()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [name, setName] = useState(vrMultiplayer.localUsername)
+  const [notice, setNotice] = useState('')
+  const [, setRevision] = useState(0)
+  const [touchables] = useState(() => new Set<Touchable>())
+  useFingertips(controllers, fingerVisuals, touchables)
+
+  useEffect(() => vrMultiplayer.subscribe(() => setRevision(r => r + 1)), [])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  // Page pop-ups are invisible inside a headset, so every message also shows on the board.
+  const say = (message: string) => {
+    setNotice(message.toUpperCase())
+    toast(message)
+  }
+
+  const { currentRoom, status, pendingRequests, friends, muted, blocked, localId } = vrMultiplayer
+  // Own row first, then everyone else in the order they arrived.
+  const players = Array.from(vrMultiplayer.players.values()).sort((a, b) => Number(b.id === localId) - Number(a.id === localId))
+  const selected = players.find(p => p.id === selectedId)
+
+  const join = (room: string) => {
+    const joined = vrMultiplayer.joinRoom(room)
+    if (!joined) return say('Punch in a code first')
+    setCode('')
+    setSelectedId(null)
+    setTab('players')
+    say(`Heading for ${joined}`)
+  }
+  const createPrivate = () => {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    join(Array.from({ length: 5 }, () => letters[Math.floor(Math.random() * letters.length)]).join(''))
+  }
+  const saveName = () => {
+    if (!name.trim()) return say('You need a name')
+    vrMultiplayer.setUsername(name)
+    say(`You\'re down as ${vrMultiplayer.localUsername}`)
+  }
+
+  const tabs: Array<{ id: BoardTab; label: string }> = [
+    { id: 'players', label: 'CREW' },
+    { id: 'maps', label: 'MAPS' },
+    { id: 'room', label: 'ROOM CODE' },
+    { id: 'pending', label: pendingRequests.length ? `REQUESTS (${pendingRequests.length})` : 'REQUESTS' },
+    { id: 'friends', label: 'FRIENDS' },
+    { id: 'username', label: 'NAME' },
+  ]
+  const hints: Record<BoardTab, string> = {
+    players: 'TAP A NAME TO MUTE, BLOCK OR ADD THEM',
+    maps: 'GOING ALONE. EVERYBODY ELSE STAYS WHERE THEY ARE',
+    room: 'SAME CODE, SAME SHIP. PASS IT ROUND',
+    pending: pendingRequests.length ? 'THEY WANT TO CREW WITH YOU' : 'NOBODY\'S ASKED',
+    friends: friends.length ? 'PEOPLE YOU\'D OPEN A DOOR FOR' : 'NOBODY YET. TAP A NAME UNDER CREW',
+    username: 'WHAT GOES ON YOUR NAME TAG',
+  }
+
+  return (
+    <TouchContext.Provider value={touchables}>
+      <group name="lobby-board" position={[LOBBY_BOARD.x, LOBBY_BOARD.y, LOBBY_BOARD.z]} rotation={[0, LOBBY_BOARD.yaw, 0]} scale={LOBBY_BOARD.scale}>
+        {/* Panel, painted trim and two short feet down to the deck */}
+        <mesh position={[0, 0, -0.05]} castShadow receiveShadow>
+          <boxGeometry args={[3.6, 2.5, 0.1]} />
+          <meshStandardMaterial color="#2b2a23" metalness={0.5} roughness={0.7} />
+        </mesh>
+        <mesh>
+          <boxGeometry args={[3.5, 2.4, 0.02]} />
+          <meshStandardMaterial color={THEME.glass} roughness={0.5} />
+        </mesh>
+        {[-1.2, 1.2].map(y => (
+          <mesh key={y} position={[0, y, 0.01]}><boxGeometry args={[3.54, 0.03, 0.02]} /><meshBasicMaterial color={LIT} /></mesh>
+        ))}
+        {[-1.76, 1.76].map(x => (
+          <mesh key={x} position={[x, 0, 0.01]}><boxGeometry args={[0.03, 2.42, 0.02]} /><meshBasicMaterial color={LIT} /></mesh>
+        ))}
+        {[-1.3, 1.3].map(x => (
+          <mesh key={x} position={[x, -1.36, -0.05]} castShadow><boxGeometry args={[0.3, 0.24, 0.4]} /><meshStandardMaterial color="#2b2a23" metalness={0.5} roughness={0.7} /></mesh>
+        ))}
+
+        {/* Somebody keeps a tally on the frame */}
+        <Text raycast={() => {}} font={FONTS.marker} position={[-1.05, -1.36, 0.02]} rotation={[0, 0, 0.03]} fontSize={0.15} color="#e6dfcb" anchorX="left" anchorY="middle">lights out means lights OUT</Text>
+        <Label x={-1.65} y={1.07} size={0.1} color={LIT} align="left">{`SHIP: ${currentRoom}`}</Label>
+        <Label x={0.35} y={1.07} size={0.07} color={STATUS[status].color}>{STATUS[status].label}</Label>
+        <Label x={1.65} y={1.07} size={0.085} color={BONE} align="right">{`${players.length}/${MAX_PLAYERS} ABOARD`}</Label>
+
+        {tabs.map((item, i) => (
+          <BoardButton
+            key={item.id}
+            x={(i - 2.5) * 0.575}
+            y={0.87}
+            width={0.55}
+            fontSize={0.052}
+            height={0.18}
+            label={item.label}
+            color={tab === item.id ? LIT : item.id === 'pending' && pendingRequests.length ? '#8a2c1e' : '#10272c'}
+            textColor={tab === item.id ? DARK : BONE}
+            onPress={() => { setName(vrMultiplayer.localUsername); setTab(item.id) }}
+          />
+        ))}
+        <Label y={0.7} size={0.055} color={notice ? LIT : THEME.quiet}>{notice || hints[tab]}</Label>
+
+        {tab === 'maps' && PLACES.map((place, i) => (
+          <BoardButton key={place.map} x={i % 2 ? 0.85 : -0.85} y={0.4 - Math.floor(i / 2) * 0.36} width={1.64} height={0.31} color={place.tint ?? THEME.screenDim} onPress={() => { if (!busy) teleportToMap(place.map) }}>
+            <Text raycast={() => {}} font={FONTS.stencil} position={[0, 0.045, 0.015]} fontSize={0.115} color={BONE} anchorX="center" anchorY="middle">{place.name}</Text>
+            <Text raycast={() => {}} position={[0, -0.085, 0.015]} fontSize={0.055} color={THEME.quiet} anchorX="center" anchorY="middle">{(many => place.map === 'lastcall' && many ? `${many} SAT DOWN ALREADY` : place.map.startsWith('challenge-') && wanted.length ? `CURSED. PAYS ${payFor(place.map.slice(10) as ChallengeDifficulty, timesFor(wanted))} DNA, ONCE A DAY` : place.note)(players.filter(p => p.map === place.map).length)}</Text>
+          </BoardButton>
+        ))}
+
+        {/* What makes the last three of those harder, and what it comes to */}
+        {tab === 'maps' && CURSE_IDS.map((id, i) => { const lit = wanted.includes(id); return (
+          <BoardButton key={id} x={(i - 1.5) * 0.845} y={-0.97} width={0.81} height={0.2} color={lit ? '#8a2c1e' : '#1c1512'} onPress={() => climb.toggle(id)}>
+            <Text raycast={() => {}} position={[0, 0.032, 0.015]} fontSize={0.05} color={lit ? '#ffd9d2' : BONE} anchorX="center" anchorY="middle">{SHORT[id]}</Text>
+            <Text raycast={() => {}} position={[0, -0.042, 0.015]} fontSize={0.042} color={lit ? '#ffb3a6' : THEME.quiet} anchorX="center" anchorY="middle">{`${lit ? 'ON' : 'CURSE'}, +${CURSES[id].bonus * 100}% DNA`}</Text>
+          </BoardButton>
+        ) })}
+
+        {tab === 'players' && (
+          <>
+            {Array.from({ length: MAX_PLAYERS }, (_, i) => {
+              const p = players[i]
+              const x = i < 10 ? -0.85 : 0.85
+              const y = 0.57 - (i % 10) * 0.145
+              if (!p) {
+                return (
+                  <group key={i}>
+                    <mesh position={[x, y, 0.02]}><boxGeometry args={[1.64, 0.125, 0.01]} /><meshStandardMaterial color="#0d191b" /></mesh>
+                    <Label x={x - 0.76} y={y} size={0.055} color="#4d6566" align="left">{`${i + 1}. EMPTY BUNK`}</Label>
+                  </group>
+                )
+              }
+              const isMe = p.id === localId
+              const isSelected = p.id === selectedId
+              const tag = isMe ? ' (YOU)' : blocked.has(p.id) ? ' [BLOCKED]' : muted.has(p.id) ? ' [MUTED]' : ''
+              return (
+                <BoardButton key={i} x={x} y={y} width={1.64} height={0.125} color={isSelected ? LIT : isMe ? '#174049' : '#0f2227'} onPress={() => { if (!isMe) setSelectedId(isSelected ? null : p.id) }}>
+                  <mesh position={[-0.75, 0, 0.012]} raycast={() => {}}><circleGeometry args={[0.035, 16]} /><meshBasicMaterial color={p.color} /></mesh>
+                  <Text raycast={() => {}} position={[-0.68, 0, 0.015]} fontSize={0.062} color={isSelected ? DARK : isMe ? LIT : '#e6dfcb'} anchorX="left" anchorY="middle">{`${p.username}${tag}`}</Text>
+                  <Text raycast={() => {}} position={[0.77, 0, 0.015]} fontSize={0.05} color={isSelected ? DARK : THEME.quiet} anchorX="right" anchorY="middle">{p.map === 'ship' ? 'SHIP' : p.map === 'cargo' ? 'CARGO' : p.map === 'mall' ? 'BTM' : p.map === 'sandbox' ? 'SANDBOX' : p.map === 'colossal' ? 'COLOSSAL' : p.map === 'lastcall' ? 'LAST CALL' : p.map.replace('challenge-', '').toUpperCase()}</Text>
+                </BoardButton>
+              )
+            })}
+            {selected && (
+              <>
+                <Label x={-1.62} y={-1.02} size={0.075} color={LIT} align="left">{selected.username}</Label>
+                <BoardButton x={-0.02} y={-1.02} width={0.6} height={0.2} color={muted.has(selected.id) ? '#8a2c1e' : THEME.screenDim} label={muted.has(selected.id) ? 'UNMUTE' : 'MUTE'} onPress={() => vrMultiplayer.toggleMute(selected.id)} />
+                <BoardButton x={0.61} y={-1.02} width={0.6} height={0.2} color={THEME.warnDim} textColor="#ffb3a6" label={blocked.has(selected.id) ? 'UNBLOCK' : 'BLOCK'} onPress={() => vrMultiplayer.toggleBlock(selected.id)} />
+                <BoardButton
+                  x={1.31}
+                  y={-1.02}
+                  width={0.74}
+                  height={0.2}
+                  color={LIT}
+                  textColor={DARK}
+                  label={friends.includes(selected.username) ? 'FRIENDS' : '+ ADD FRIEND'}
+                  onPress={() => {
+                    if (friends.includes(selected.username)) return
+                    vrMultiplayer.sendFriendRequest(selected.id)
+                    say(`Asked ${selected.username}`)
+                  }}
                 />
-              </mesh>
-              <Text
-                position={[0, 0, 0.015]}
-                fontSize={0.044}
-                color={active ? '#050505' : '#c5ffd3'}
-                anchorX="center"
-                anchorY="middle"
-              >
-                {t.label}
-              </Text>
+              </>
+            )}
+          </>
+        )}
+
+        {tab === 'room' && (
+          <>
+            <Keyboard value={code} placeholder="ROOM CODE" symbol="-" limit={MAX_CODE} onChange={setCode} />
+            <BoardButton y={-0.67} width={3.1} height={0.24} color={BONE} textColor={DARK} fontSize={0.095} label="JOIN THIS CODE" onPress={() => join(code)} />
+            <BoardButton x={-0.79} y={-0.97} width={1.52} height={0.22} color={LIT} textColor={DARK} fontSize={0.075} label="START A PRIVATE SHIP" onPress={createPrivate} />
+            <BoardButton x={0.79} y={-0.97} width={1.52} height={0.22} color={THEME.screenDim} fontSize={0.075} label="PUBLIC LOBBY" onPress={() => join('LOBBY-1')} />
+          </>
+        )}
+
+        {tab === 'pending' && pendingRequests.slice(0, 6).map((request, i) => (
+          <group key={request.id}>
+            <Label x={-1.6} y={0.46 - i * 0.27} size={0.085} color="#e6dfcb" align="left">{request.fromUsername}</Label>
+            <BoardButton x={0.6} y={0.46 - i * 0.27} width={0.7} height={0.21} color={LIT} textColor={DARK} label="ACCEPT" onPress={() => { vrMultiplayer.acceptFriendRequest(request); say(`${request.fromUsername} is with you`) }} />
+            <BoardButton x={1.33} y={0.46 - i * 0.27} width={0.66} height={0.21} color={THEME.warnDim} textColor="#ffb3a6" label="DECLINE" onPress={() => vrMultiplayer.declineFriendRequest(request.id)} />
+          </group>
+        ))}
+
+        {tab === 'friends' && friends.slice(-11).map((friend, i) => {
+          const here = players.some(p => p.username === friend)
+          return (
+            <group key={friend}>
+              <Label x={-1.6} y={0.54 - i * 0.155} size={0.08} color="#e6dfcb" align="left">{friend}</Label>
+              <Label x={1.6} y={0.54 - i * 0.155} size={0.06} color={here ? LIT : '#6f8988'} align="right">{here ? 'IN THIS ROOM' : 'NOT IN THIS ROOM'}</Label>
             </group>
           )
         })}
+
+        {tab === 'username' && (
+          <>
+            <Keyboard value={name} placeholder="YOUR NAME" symbol="_" limit={MAX_NAME} onChange={setName} />
+            <BoardButton y={-0.75} width={3.1} height={0.26} color={LIT} textColor={DARK} fontSize={0.095} label="SAVE NAME" onPress={saveName} />
+          </>
+        )}
       </group>
-
-      {/* BIG DIGITAL KEYBOARD MODAL FOR ROOM CODE */}
-      {showRoomKeyboard ? (
-        <group position={[0, -0.05, 0.03]}>
-          {/* Keyboard Backing Panel */}
-          <mesh position={[0, -0.05, -0.01]}>
-            <boxGeometry args={[3.36, 1.62, 0.02]} />
-            <meshStandardMaterial color="#071317" roughness={0.4} />
-          </mesh>
-          <mesh position={[0, 0.74, 0]}>
-            <boxGeometry args={[3.38, 0.02, 0.01]} />
-            <meshBasicMaterial color="#05cdff" />
-          </mesh>
-
-          {/* Room Code Display Box */}
-          <group position={[0, 0.58, 0]}>
-            <mesh>
-              <boxGeometry args={[3.0, 0.22, 0.02]} />
-              <meshStandardMaterial color="#030b0e" roughness={0.2} metalness={0.8} />
-            </mesh>
-            <Text
-              position={[-1.38, 0, 0.015]}
-              fontSize={0.055}
-              color="#79a2aa"
-              anchorX="left"
-              anchorY="middle"
-            >
-              ENTER ROOM CODE:
-            </Text>
-            <Text
-              position={[0.2, 0, 0.015]}
-              fontSize={0.095}
-              color="#05cdff"
-              anchorX="center"
-              anchorY="middle"
-            >
-              {typedCode ? typedCode : '[ TYPE CODE HERE ]'}
-            </Text>
-          </group>
-
-          {/* Digit Row: 1 2 3 4 5 6 7 8 9 0 */}
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit, idx) => {
-            const btnX = (idx - 4.5) * 0.31
-            const onDigit = (e: { stopPropagation: () => void }) => {
-              e.stopPropagation()
-              handleKeyPress(digit)
-            }
-            return (
-              <group
-                key={digit}
-                position={[btnX, 0.32, 0]}
-                onClick={onDigit}
-                onPointerDown={onDigit}
-              >
-                <mesh>
-                  <boxGeometry args={[0.28, 0.16, 0.02]} />
-                  <meshStandardMaterial color="#112930" metalness={0.5} roughness={0.4} />
-                </mesh>
-                <Text position={[0, 0, 0.015]} fontSize={0.065} color="#c5ffd3" anchorX="center" anchorY="middle">
-                  {digit}
-                </Text>
-              </group>
-            )
-          })}
-
-          {/* Letter Row 1: Q W E R T Y U I O P */}
-          {['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].map((char, idx) => {
-            const btnX = (idx - 4.5) * 0.31
-            const onChar = (e: { stopPropagation: () => void }) => {
-              e.stopPropagation()
-              handleKeyPress(char)
-            }
-            return (
-              <group
-                key={char}
-                position={[btnX, 0.12, 0]}
-                onClick={onChar}
-                onPointerDown={onChar}
-              >
-                <mesh>
-                  <boxGeometry args={[0.28, 0.16, 0.02]} />
-                  <meshStandardMaterial color="#10252a" metalness={0.6} roughness={0.4} />
-                </mesh>
-                <Text position={[0, 0, 0.015]} fontSize={0.06} color="#d8f4ed" anchorX="center" anchorY="middle">
-                  {char}
-                </Text>
-              </group>
-            )
-          })}
-
-          {/* Letter Row 2: A S D F G H J K L - */}
-          {['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', '-'].map((char, idx) => {
-            const btnX = (idx - 4.5) * 0.31
-            const onChar = (e: { stopPropagation: () => void }) => {
-              e.stopPropagation()
-              handleKeyPress(char)
-            }
-            return (
-              <group
-                key={char}
-                position={[btnX, -0.08, 0]}
-                onClick={onChar}
-                onPointerDown={onChar}
-              >
-                <mesh>
-                  <boxGeometry args={[0.28, 0.16, 0.02]} />
-                  <meshStandardMaterial color="#10252a" metalness={0.6} roughness={0.4} />
-                </mesh>
-                <Text position={[0, 0, 0.015]} fontSize={0.06} color="#d8f4ed" anchorX="center" anchorY="middle">
-                  {char}
-                </Text>
-              </group>
-            )
-          })}
-
-          {/* Letter Row 3: Z X C V B N M  [DEL]  [CLR] */}
-          {['Z', 'X', 'C', 'V', 'B', 'N', 'M'].map((char, idx) => {
-            const btnX = (idx - 3.8) * 0.31
-            const onChar = (e: { stopPropagation: () => void }) => {
-              e.stopPropagation()
-              handleKeyPress(char)
-            }
-            return (
-              <group
-                key={char}
-                position={[btnX, -0.28, 0]}
-                onClick={onChar}
-                onPointerDown={onChar}
-              >
-                <mesh>
-                  <boxGeometry args={[0.28, 0.16, 0.02]} />
-                  <meshStandardMaterial color="#10252a" metalness={0.6} roughness={0.4} />
-                </mesh>
-                <Text position={[0, 0, 0.015]} fontSize={0.06} color="#d8f4ed" anchorX="center" anchorY="middle">
-                  {char}
-                </Text>
-              </group>
-            )
-          })}
-
-          {/* Delete Button */}
-          <group
-            position={[0.88, -0.28, 0]}
-            onClick={e => {
-              e.stopPropagation()
-              handleKeyPress('DEL')
-            }}
-            onPointerDown={e => {
-              e.stopPropagation()
-              handleKeyPress('DEL')
-            }}
-          >
-            <mesh>
-              <boxGeometry args={[0.42, 0.16, 0.02]} />
-              <meshStandardMaterial color="#421a22" />
-            </mesh>
-            <Text position={[0, 0, 0.015]} fontSize={0.05} color="#ff7788" anchorX="center" anchorY="middle">
-              DEL ⌫
-            </Text>
-          </group>
-
-          {/* Clear Button */}
-          <group
-            position={[1.36, -0.28, 0]}
-            onClick={e => {
-              e.stopPropagation()
-              handleKeyPress('CLR')
-            }}
-            onPointerDown={e => {
-              e.stopPropagation()
-              handleKeyPress('CLR')
-            }}
-          >
-            <mesh>
-              <boxGeometry args={[0.42, 0.16, 0.02]} />
-              <meshStandardMaterial color="#352814" />
-            </mesh>
-            <Text position={[0, 0, 0.015]} fontSize={0.05} color="#ffbb44" anchorX="center" anchorY="middle">
-              CLR ✕
-            </Text>
-          </group>
-
-          {/* Action Row: [CLOSE / CANCEL]  [JOIN ROOM CODE] */}
-          <group position={[-0.85, -0.56, 0]}>
-            <group
-              onClick={e => {
-                e.stopPropagation()
-                uiClick()
-                setShowRoomKeyboard(false)
-              }}
-              onPointerDown={e => {
-                e.stopPropagation()
-                uiClick()
-                setShowRoomKeyboard(false)
-              }}
-            >
-              <mesh>
-                <boxGeometry args={[1.3, 0.22, 0.02]} />
-                <meshStandardMaterial color="#1a2528" roughness={0.4} />
-              </mesh>
-              <Text position={[0, 0, 0.015]} fontSize={0.058} color="#cbcccc" anchorX="center" anchorY="middle">
-                BACK TO LOBBY
-              </Text>
-            </group>
-          </group>
-
-          <group position={[0.65, -0.56, 0]}>
-            <group
-              onClick={e => {
-                e.stopPropagation()
-                handleJoinTypedRoom()
-              }}
-              onPointerDown={e => {
-                e.stopPropagation()
-                handleJoinTypedRoom()
-              }}
-            >
-              <mesh>
-                <boxGeometry args={[1.65, 0.22, 0.02]} />
-                <meshStandardMaterial
-                  color="#c5ffd3"
-                  emissive="#05cdff"
-                  emissiveIntensity={0.3}
-                  roughness={0.2}
-                />
-              </mesh>
-              <Text position={[0, 0, 0.015]} fontSize={0.065} color="#050505" anchorX="center" anchorY="middle">
-                ✓ JOIN ROOM CODE
-              </Text>
-            </group>
-          </group>
-        </group>
-      ) : (
-        <>
-          {/* 1. PLAYERS TAB (Up to 20 Slots with VR Actions) */}
-          {tab === 'players' && (
-            <group position={[0, 0.58, 0.02]}>
-              {/* Quick Enter Room Code Button */}
-              <group
-                position={[1.1, 0.02, 0]}
-                onClick={e => {
-                  e.stopPropagation()
-                  uiClick()
-                  setShowRoomKeyboard(true)
-                }}
-                onPointerDown={e => {
-                  e.stopPropagation()
-                  uiClick()
-                  setShowRoomKeyboard(true)
-                }}
-              >
-                <mesh>
-                  <boxGeometry args={[0.9, 0.1, 0.015]} />
-                  <meshStandardMaterial color="#05cdff" emissive="#027a99" emissiveIntensity={0.4} />
-                </mesh>
-                <Text position={[0, 0, 0.012]} fontSize={0.038} color="#050505" anchorX="center" anchorY="middle">
-                  ⌨ ENTER ROOM CODE
-                </Text>
-              </group>
-
-              {/* Subheader */}
-              <Text position={[-1.55, 0.02, 0]} fontSize={0.05} color="#8aadb4" anchorX="left">
-                ACTIVE PLAYERS (TAP ROW TO MUTE / BLOCK / ADD)
-              </Text>
-
-              {/* 2-Column Player Grid (up to 20 players, 10 per column) */}
-              {Array.from({ length: 20 }).map((_, i) => {
-                const p = playersList[i]
-                const col = i < 10 ? -0.8 : 0.8
-                const row = (i % 10) * -0.11 - 0.08
-                const isMe = p?.id === vrMultiplayer.localId
-                const isSelected = p && p.id === selectedPlayerId
-                const isMuted = p && vrMultiplayer.muted.has(p.id)
-                const isBlocked = p && vrMultiplayer.blocked.has(p.id)
-
-                const handleSelectPlayer = (e: { stopPropagation: () => void }) => {
-                  e.stopPropagation()
-                  if (p && !isMe) {
-                    uiClick()
-                    setSelectedPlayerId(selectedPlayerId === p.id ? null : p.id)
-                  }
-                }
-
-                return (
-                  <group
-                    key={i}
-                    position={[col, row, 0]}
-                    onClick={handleSelectPlayer}
-                    onPointerDown={handleSelectPlayer}
-                  >
-                    <mesh>
-                      <boxGeometry args={[1.5, 0.09, 0.015]} />
-                      <meshStandardMaterial
-                        color={
-                          isSelected
-                            ? '#05cdff'
-                            : isMe
-                            ? '#14383a'
-                            : p
-                            ? '#0a1d22'
-                            : '#061013'
-                        }
-                      />
-                    </mesh>
-                    {p ? (
-                      <>
-                        {/* Color Swatch Pill */}
-                        <mesh position={[-0.66, 0, 0.01]}>
-                          <circleGeometry args={[0.028, 12]} />
-                          <meshBasicMaterial color={p.color} />
-                        </mesh>
-                        {/* Username */}
-                        <Text
-                          position={[-0.58, 0, 0.01]}
-                          fontSize={0.048}
-                          color={isSelected ? '#050505' : isMe ? '#05cdff' : '#d8f4ed'}
-                          anchorX="left"
-                          anchorY="middle"
-                        >
-                          {`${i + 1}. ${p.username} ${isMe ? '(YOU)' : ''} ${isMuted ? '[MUTED]' : ''} ${isBlocked ? '[BLOCKED]' : ''}`}
-                        </Text>
-                        {/* Map Location Badge */}
-                        <Text
-                          position={[0.66, 0, 0.01]}
-                          fontSize={0.038}
-                          color={isSelected ? '#050505' : '#739aa2'}
-                          anchorX="right"
-                          anchorY="middle"
-                        >
-                          {p.map === 'park' ? 'PARK' : 'SHIP'}
-                        </Text>
-                      </>
-                    ) : (
-                      <Text
-                        position={[-0.66, 0, 0.01]}
-                        fontSize={0.04}
-                        color="#1c333a"
-                        anchorX="left"
-                        anchorY="middle"
-                      >
-                        {`${i + 1}. [EMPTY SLOT]`}
-                      </Text>
-                    )}
-                  </group>
-                )
-              })}
-
-              {/* Selected Player VR Action Bar */}
-              {selectedPlayer && (
-                <group position={[0, -1.22, 0.02]}>
-                  <mesh>
-                    <boxGeometry args={[3.2, 0.22, 0.02]} />
-                    <meshStandardMaterial color="#092026" />
-                  </mesh>
-                  <Text position={[-1.4, 0.03, 0.015]} fontSize={0.05} color="#05cdff" anchorX="left">
-                    {`ACTION FOR: ${selectedPlayer.username}`}
-                  </Text>
-
-                  {/* Mute Button */}
-                  <group
-                    position={[-0.35, -0.01, 0.015]}
-                    onClick={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.toggleMute(selectedPlayer.id)
-                      toast.success(
-                        vrMultiplayer.muted.has(selectedPlayer.id)
-                          ? `Muted ${selectedPlayer.username}`
-                          : `Unmuted ${selectedPlayer.username}`
-                      )
-                    }}
-                    onPointerDown={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.toggleMute(selectedPlayer.id)
-                    }}
-                  >
-                    <mesh>
-                      <boxGeometry args={[0.55, 0.12, 0.02]} />
-                      <meshStandardMaterial
-                        color={vrMultiplayer.muted.has(selectedPlayer.id) ? '#ffaa22' : '#14353d'}
-                      />
-                    </mesh>
-                    <Text position={[0, 0, 0.015]} fontSize={0.045} color="#ffffff" anchorX="center" anchorY="middle">
-                      {vrMultiplayer.muted.has(selectedPlayer.id) ? 'UNMUTE' : 'MUTE'}
-                    </Text>
-                  </group>
-
-                  {/* Block Button */}
-                  <group
-                    position={[0.25, -0.01, 0.015]}
-                    onClick={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.toggleBlock(selectedPlayer.id)
-                      toast.success(
-                        vrMultiplayer.blocked.has(selectedPlayer.id)
-                          ? `Blocked ${selectedPlayer.username}`
-                          : `Unblocked ${selectedPlayer.username}`
-                      )
-                      setSelectedPlayerId(null)
-                    }}
-                    onPointerDown={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.toggleBlock(selectedPlayer.id)
-                      setSelectedPlayerId(null)
-                    }}
-                  >
-                    <mesh>
-                      <boxGeometry args={[0.55, 0.12, 0.02]} />
-                      <meshStandardMaterial
-                        color={vrMultiplayer.blocked.has(selectedPlayer.id) ? '#ff3344' : '#221115'}
-                      />
-                    </mesh>
-                    <Text position={[0, 0, 0.015]} fontSize={0.045} color="#ff7788" anchorX="center" anchorY="middle">
-                      {vrMultiplayer.blocked.has(selectedPlayer.id) ? 'UNBLOCK' : 'BLOCK'}
-                    </Text>
-                  </group>
-
-                  {/* Add Friend Button */}
-                  <group
-                    position={[0.88, -0.01, 0.015]}
-                    onClick={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.sendFriendRequest(selectedPlayer.id, getSavedUsername())
-                      toast.success(`Friend request sent to ${selectedPlayer.username}`)
-                    }}
-                    onPointerDown={e => {
-                      e.stopPropagation()
-                      uiClick()
-                      vrMultiplayer.sendFriendRequest(selectedPlayer.id, getSavedUsername())
-                    }}
-                  >
-                    <mesh>
-                      <boxGeometry args={[0.62, 0.12, 0.02]} />
-                      <meshStandardMaterial color="#05cdff" />
-                    </mesh>
-                    <Text position={[0, 0, 0.015]} fontSize={0.045} color="#050505" anchorX="center" anchorY="middle">
-                      {vrMultiplayer.friends.includes(selectedPlayer.username) ? 'FRIEND ✓' : '+ ADD FRIEND'}
-                    </Text>
-                  </group>
-                </group>
-              )}
-            </group>
-          )}
-
-          {/* 2. ROOM CODE & TOUCH KEYPAD TAB */}
-          {tab === 'room' && (
-            <group position={[0, 0.45, 0.02]}>
-              {/* Quick Matchmaking & Private Room Actions */}
-              <group position={[-0.85, 0, 0]}>
-                <Text position={[0, 0.12, 0]} fontSize={0.065} color="#c5ffd3" anchorX="center">
-                  {`CURRENT LOBBY: ${currentRoom}`}
-                </Text>
-
-                {/* Create Private Room */}
-                <group
-                  position={[0, -0.15, 0]}
-                  onClick={e => {
-                    e.stopPropagation()
-                    handleCreatePrivate()
-                  }}
-                  onPointerDown={e => {
-                    e.stopPropagation()
-                    handleCreatePrivate()
-                  }}
-                >
-                  <mesh>
-                    <boxGeometry args={[1.4, 0.18, 0.02]} />
-                    <meshStandardMaterial color="#05cdff" />
-                  </mesh>
-                  <Text position={[0, 0, 0.015]} fontSize={0.055} color="#050505" anchorX="center" anchorY="middle">
-                    + CREATE PRIVATE ROOM
-                  </Text>
-                </group>
-
-                {/* Auto-Fill Public Room */}
-                <group
-                  position={[0, -0.4, 0]}
-                  onClick={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    vrMultiplayer.joinRoom('LOBBY-1')
-                    toast.success('Joined public auto-fill LOBBY-1')
-                  }}
-                  onPointerDown={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    vrMultiplayer.joinRoom('LOBBY-1')
-                  }}
-                >
-                  <mesh>
-                    <boxGeometry args={[1.4, 0.18, 0.02]} />
-                    <meshStandardMaterial color="#1a3d44" />
-                  </mesh>
-                  <Text position={[0, 0, 0.015]} fontSize={0.055} color="#c5ffd3" anchorX="center" anchorY="middle">
-                    JOIN PUBLIC LOBBY-1
-                  </Text>
-                </group>
-
-                {/* Open Big Keyboard Button */}
-                <group
-                  position={[0, -0.65, 0]}
-                  onClick={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    setShowRoomKeyboard(true)
-                  }}
-                  onPointerDown={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    setShowRoomKeyboard(true)
-                  }}
-                >
-                  <mesh>
-                    <boxGeometry args={[1.4, 0.18, 0.02]} />
-                    <meshStandardMaterial color="#0284c7" emissive="#0369a1" emissiveIntensity={0.5} />
-                  </mesh>
-                  <Text position={[0, 0, 0.015]} fontSize={0.05} color="#ffffff" anchorX="center" anchorY="middle">
-                    ⌨ OPEN BIG KEYBOARD
-                  </Text>
-                </group>
-              </group>
-
-              {/* Direct Quick Keypad on right */}
-              <group position={[0.85, 0.1, 0]}>
-                {/* Input Display Box - clicking brings up big digital keyboard */}
-                <group
-                  position={[0, 0.15, 0]}
-                  onClick={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    setShowRoomKeyboard(true)
-                  }}
-                  onPointerDown={e => {
-                    e.stopPropagation()
-                    uiClick()
-                    setShowRoomKeyboard(true)
-                  }}
-                >
-                  <mesh>
-                    <boxGeometry args={[1.3, 0.18, 0.02]} />
-                    <meshStandardMaterial color="#08181c" />
-                  </mesh>
-                  <Text position={[0, 0, 0.015]} fontSize={0.075} color="#05cdff" anchorX="center" anchorY="middle">
-                    {typedCode ? typedCode : 'CLICK FOR KEYBOARD'}
-                  </Text>
-                </group>
-
-                {/* 4x4 Touch Keypad Grid */}
-                {[
-                  ['1', '2', '3', '4'],
-                  ['5', '6', '7', '8'],
-                  ['9', '0', 'A', 'B'],
-                  ['C', 'D', 'DEL', 'CLR'],
-                ].map((row, rIdx) =>
-                  row.map((key, cIdx) => {
-                    const onKey = (e: { stopPropagation: () => void }) => {
-                      e.stopPropagation()
-                      handleKeyPress(key)
-                    }
-                    return (
-                      <group
-                        key={`${rIdx}-${cIdx}`}
-                        position={[(cIdx - 1.5) * 0.32, -0.06 - rIdx * 0.18, 0]}
-                        onClick={onKey}
-                        onPointerDown={onKey}
-                      >
-                        <mesh>
-                          <boxGeometry args={[0.28, 0.14, 0.02]} />
-                          <meshStandardMaterial
-                            color={key === 'DEL' ? '#3d1c22' : key === 'CLR' ? '#2e2815' : '#102a30'}
-                          />
-                        </mesh>
-                        <Text position={[0, 0, 0.015]} fontSize={0.055} color="#d8f4ed" anchorX="center" anchorY="middle">
-                          {key}
-                        </Text>
-                      </group>
-                    )
-                  })
-                )}
-
-                {/* Join Button */}
-                <group
-                  position={[0, -0.82, 0]}
-                  onClick={e => {
-                    e.stopPropagation()
-                    handleJoinTypedRoom()
-                  }}
-                  onPointerDown={e => {
-                    e.stopPropagation()
-                    handleJoinTypedRoom()
-                  }}
-                >
-                  <mesh>
-                    <boxGeometry args={[1.3, 0.18, 0.02]} />
-                    <meshStandardMaterial color="#c5ffd3" />
-                  </mesh>
-                  <Text position={[0, 0, 0.015]} fontSize={0.065} color="#050505" anchorX="center" anchorY="middle">
-                    JOIN ROOM CODE
-                  </Text>
-                </group>
-              </group>
-            </group>
-          )}
-
-          {/* 3. PENDING FRIEND REQUESTS TAB */}
-          {tab === 'pending' && (
-            <group position={[0, 0.45, 0.02]}>
-              <Text position={[0, 0.18, 0]} fontSize={0.06} color="#c5ffd3" anchorX="center">
-                INCOMING VR FRIEND REQUESTS
-              </Text>
-
-              {pendingRequests.length === 0 ? (
-                <Text position={[0, -0.3, 0]} fontSize={0.055} color="#5e828a" anchorX="center">
-                  NO PENDING FRIEND REQUESTS AT THIS TIME
-                </Text>
-              ) : (
-                pendingRequests.map((req, idx) => {
-                  const onAccept = (e: { stopPropagation: () => void }) => {
-                    e.stopPropagation()
-                    uiClick()
-                    vrMultiplayer.acceptFriendRequest(req)
-                    toast.success(`Accepted friend request from ${req.fromUsername}!`)
-                  }
-                  const onDecline = (e: { stopPropagation: () => void }) => {
-                    e.stopPropagation()
-                    uiClick()
-                    vrMultiplayer.declineFriendRequest(req.id)
-                    toast.info(`Declined friend request`)
-                  }
-                  return (
-                    <group key={req.id} position={[0, -0.15 - idx * 0.28, 0]}>
-                      <mesh>
-                        <boxGeometry args={[3.1, 0.22, 0.02]} />
-                        <meshStandardMaterial color="#0c2329" />
-                      </mesh>
-                      <Text position={[-1.4, 0, 0.015]} fontSize={0.06} color="#d8f4ed" anchorX="left" anchorY="middle">
-                        {`Friend request from: ${req.fromUsername}`}
-                      </Text>
-
-                      {/* Accept Button */}
-                      <group
-                        position={[0.65, 0, 0.015]}
-                        onClick={onAccept}
-                        onPointerDown={onAccept}
-                      >
-                        <mesh>
-                          <boxGeometry args={[0.65, 0.14, 0.02]} />
-                          <meshStandardMaterial color="#05cdff" />
-                        </mesh>
-                        <Text position={[0, 0, 0.015]} fontSize={0.048} color="#050505" anchorX="center" anchorY="middle">
-                          ACCEPT
-                        </Text>
-                      </group>
-
-                      {/* Decline Button */}
-                      <group
-                        position={[1.25, 0, 0.015]}
-                        onClick={onDecline}
-                        onPointerDown={onDecline}
-                      >
-                        <mesh>
-                          <boxGeometry args={[0.45, 0.14, 0.02]} />
-                          <meshStandardMaterial color="#3a181e" />
-                        </mesh>
-                        <Text position={[0, 0, 0.015]} fontSize={0.048} color="#ff7788" anchorX="center" anchorY="middle">
-                          DECLINE
-                        </Text>
-                      </group>
-                    </group>
-                  )
-                })
-              )}
-            </group>
-          )}
-
-          {/* 4. FRIENDS LIST TAB */}
-          {tab === 'friends' && (
-            <group position={[0, 0.45, 0.02]}>
-              <Text position={[0, 0.18, 0]} fontSize={0.06} color="#c5ffd3" anchorX="center">
-                SAVED VR FRIENDS LIST
-              </Text>
-
-              {friendsList.length === 0 ? (
-                <Text position={[0, -0.3, 0]} fontSize={0.055} color="#5e828a" anchorX="center">
-                  NO FRIENDS SAVED YET. TAP ANY PLAYER IN THE LOBBY TO ADD THEM!
-                </Text>
-              ) : (
-                friendsList.map((friendName, idx) => {
-                  const inRoom = playersList.some(p => p.username === friendName)
-                  return (
-                    <group key={idx} position={[0, -0.1 - idx * 0.18, 0]}>
-                      <mesh>
-                        <boxGeometry args={[2.8, 0.14, 0.02]} />
-                        <meshStandardMaterial color="#0a1d22" />
-                      </mesh>
-                      <Text position={[-1.25, 0, 0.015]} fontSize={0.055} color="#d8f4ed" anchorX="left" anchorY="middle">
-                        {friendName}
-                      </Text>
-                      <Text
-                        position={[1.25, 0, 0.015]}
-                        fontSize={0.045}
-                        color={inRoom ? '#05cdff' : '#627d82'}
-                        anchorX="right"
-                        anchorY="middle"
-                      >
-                        {inRoom ? 'IN THIS LOBBY ✓' : 'OFFLINE'}
-                      </Text>
-                    </group>
-                  )
-                })
-              )}
-            </group>
-          )}
-
-          {/* 5. CHANGE META USERNAME TAB */}
-          {tab === 'username' && (
-            <group position={[0, 0.45, 0.02]}>
-              <Text position={[0, 0.18, 0]} fontSize={0.06} color="#c5ffd3" anchorX="center">
-                SET & SAVE YOUR META USERNAME
-              </Text>
-
-              {/* Current / Typed Username Display Box */}
-              <mesh position={[0, -0.05, 0]}>
-                <boxGeometry args={[1.8, 0.2, 0.02]} />
-                <meshStandardMaterial color="#08181c" />
-              </mesh>
-              <Text position={[0, -0.05, 0.015]} fontSize={0.08} color="#05cdff" anchorX="center" anchorY="middle">
-                {typedUsername || 'TYPE USERNAME...'}
-              </Text>
-
-              {/* Touch Keyboard Rows */}
-              {[
-                ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
-                ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', '#'],
-                ['Z', 'X', 'C', 'V', 'B', 'N', 'M', '1', '2', '3'],
-                ['4', '5', '6', '7', '8', '9', '0', '_', 'DEL', 'CLR'],
-              ].map((row, rIdx) =>
-                row.map((char, cIdx) => {
-                  const onChar = (e: { stopPropagation: () => void }) => {
-                    e.stopPropagation()
-                    handleUsernameKey(char)
-                  }
-                  return (
-                    <group
-                      key={`${rIdx}-${cIdx}`}
-                      position={[(cIdx - 4.5) * 0.28, -0.28 - rIdx * 0.18, 0]}
-                      onClick={onChar}
-                      onPointerDown={onChar}
-                    >
-                      <mesh>
-                        <boxGeometry args={[0.24, 0.14, 0.02]} />
-                        <meshStandardMaterial
-                          color={char === 'DEL' ? '#3d1c22' : char === 'CLR' ? '#2e2815' : '#102a30'}
-                        />
-                      </mesh>
-                      <Text position={[0, 0, 0.015]} fontSize={0.05} color="#d8f4ed" anchorX="center" anchorY="middle">
-                        {char}
-                      </Text>
-                    </group>
-                  )
-                })
-              )}
-
-              {/* Save Button */}
-              <group
-                position={[0, -1.08, 0]}
-                onClick={e => {
-                  e.stopPropagation()
-                  handleSaveUsername()
-                }}
-                onPointerDown={e => {
-                  e.stopPropagation()
-                  handleSaveUsername()
-                }}
-              >
-                <mesh>
-                  <boxGeometry args={[1.6, 0.2, 0.02]} />
-                  <meshStandardMaterial color="#05cdff" />
-                </mesh>
-                <Text position={[0, 0, 0.015]} fontSize={0.065} color="#050505" anchorX="center" anchorY="middle">
-                  SAVE META USERNAME
-                </Text>
-              </group>
-            </group>
-          )}
-        </>
-      )}
-    </group>
+    </TouchContext.Provider>
   )
 }
