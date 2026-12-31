@@ -1,24 +1,47 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { blink } from '@/blink/client'
+import { getAudio, speakers } from '@/lib/audioOutput'
 import type { PlayerCosmeticsRow } from '@/lib/db-types'
-import type { Cosmetic, ShopAction } from '@/components/RobotAvatar'
-import { isKnife, isInventoryItem, type BeltItem, type KnifeItem } from '@/lib/knives'
+import { applyShopAction, InsufficientPoints, isWorn, ownedBy, wornClothes, wornGear, wornHat, type SavedProfile, type ShopAction, type WearableId } from '@/lib/cosmetics'
+import { payFor } from '@/lib/curses'
+import { isChallengeRewardClaimable, isImpossibleBeaten, markChallengeBeaten, type ChallengeDifficulty, type ChallengeReward } from '@/lib/dailyReset'
+import { isShopGun } from '@/lib/guns'
+import { isInventoryItem, type BeltItem, type InventoryItem } from '@/lib/knives'
+import { BEASTS, beastOpen, readBeast, type Beast } from '@/lib/beasts'
+import { mod } from '@/lib/mod'
+import { isOwning, onTheHouse, owner as theOwner } from '@/lib/owner'
+import { beastOf, buyLevels, earnedBy, levelOf, opensBetween, priceOf, rankOf, TOP_LEVEL } from '@/lib/levels'
 
 const profiles = blink.db.table<PlayerCosmeticsRow>('player_cosmetics')
 const SAVE_KEY = 'ap3x-guest-save-v1'
-const prices = { party: 500, cap: 200, crown: 300, plushie: 1000 } as const
-const flags = { party: 'partyHatOwned', cap: 'capOwned', crown: 'crownOwned', plushie: 'plushieOwned' } as const
-const freshGuest = (): PlayerCosmeticsRow => ({ id: 'guest', userId: 'guest', coins: 550, bodyColor: '#fefefe', partyHatOwned: false, capOwned: false, crownOwned: false, plushieOwned: false, plushieEquipped: false, equippedCosmetic: 'none', beltItems: '[null,null,null,null,null,null]', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-function loadGuest(): PlayerCosmeticsRow {
+/** The account table has no room for the newer cosmetics, so for signed-in players those stay in this browser. */
+const wardrobeKey = (userId: string) => `ap3x-wardrobe:${userId}`
+const freshGuest = (): SavedProfile => ({ id: 'guest', userId: 'guest', coins: 550, bodyColor: '#fefefe', partyHatOwned: false, capOwned: false, crownOwned: false, plushieOwned: false, plushieEquipped: false, equippedCosmetic: 'none', beltItems: '[null,null,null,null,null,null]', wardrobe: [], equippedClothes: 'none', equippedGear: [], level: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+function loadGuest(): SavedProfile {
   const text = localStorage.getItem(SAVE_KEY)
   if (!text) { const initial = freshGuest(); localStorage.setItem(SAVE_KEY, JSON.stringify(initial)); return initial }
-  const saved = JSON.parse(text) as PlayerCosmeticsRow
+  const saved = JSON.parse(text) as SavedProfile
   if (!Number.isFinite(Number(saved.coins)) || Number(saved.coins) < 0) throw new Error('Your browser save could not be read. It has not been reset.')
-  return { ...freshGuest(), ...saved, id: 'guest', userId: 'guest' }
+  return { ...freshGuest(), level: undefined, ...saved, wardrobe: Array.isArray(saved.wardrobe) ? saved.wardrobe : [], equippedGear: Array.isArray(saved.equippedGear) ? saved.equippedGear : [], id: 'guest', userId: 'guest' }
 }
-class InsufficientPoints extends Error {}
+type Kept = Pick<SavedProfile, 'wardrobe' | 'equippedClothes' | 'equippedGear' | 'earned' | 'monster' | 'level' | 'survived'>
+function loadWardrobe(userId: string): Kept {
+  try {
+    const saved = JSON.parse(localStorage.getItem(wardrobeKey(userId)) ?? '{}') as SavedProfile
+    return { wardrobe: Array.isArray(saved.wardrobe) ? saved.wardrobe : [], equippedClothes: saved.equippedClothes, equippedGear: Array.isArray(saved.equippedGear) ? saved.equippedGear : [], earned: Number(saved.earned) || 0, monster: saved.monster, level: Number(saved.level) || undefined, survived: saved.survived === true }
+  } catch { return { wardrobe: [] } }
+}
+const saveWardrobe = (userId: string, { wardrobe, equippedClothes, equippedGear, earned, monster, level, survived }: Kept) =>
+  localStorage.setItem(wardrobeKey(userId), JSON.stringify({ wardrobe, equippedClothes, equippedGear, earned, monster, level, survived }))
+/** Every load works out what has been won so far, so a save from before levels were bought keeps whichever one it had got to */
+const counted = (save: SavedProfile): SavedProfile => ({ ...save, earned: earnedBy(save), level: levelOf(save) })
+async function loadSave(userId: string | null): Promise<SavedProfile | undefined> {
+  if (!userId) return counted(loadGuest())
+  const row = (await profiles.list({ where: { userId }, limit: 1 }))[0]
+  return row && counted({ ...row, ...loadWardrobe(userId) })
+}
 
 /** Guests save on this browser only. Signed-in accounts keep the existing owner-scoped cloud inventory. */
 export function usePlayerInventory() {
@@ -29,7 +52,6 @@ export function usePlayerInventory() {
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const colorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pending = useRef(false)
-  const audio = useRef<AudioContext | null>(null)
   const queryClient = useQueryClient()
   const owner = userId ?? 'guest'
   const key = ['player-cosmetics', owner]
@@ -37,21 +59,21 @@ export function usePlayerInventory() {
     setUserId(state.user?.id ?? null)
     if (!state.isLoading) setAuthLoading(false)
   }), [])
-  useEffect(() => () => { clearTimeout(flashTimer.current); if (audio.current?.state !== 'closed') void audio.current?.close().catch(() => {}) }, [])
+  useEffect(() => () => { clearTimeout(flashTimer.current) }, [])
 
   function sound(success: boolean) {
     try {
-      const ctx = audio.current ?? (audio.current = new AudioContext())
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+      const ctx = getAudio()
+      if (!ctx) return
       const now = ctx.currentTime
-      ;(success ? [523.25, 659.25, 783.99] : [135]).forEach((frequency, index) => {
+      ;(success ? [150, 96] : [135]).forEach((frequency, index) => {
         const oscillator = ctx.createOscillator(), gain = ctx.createGain()
-        const start = now + index * 0.095, duration = success ? 0.19 : 0.42
-        oscillator.type = success ? 'sine' : 'sawtooth'
+        const start = now + index * 0.095, duration = success ? 0.1 : 0.42
+        oscillator.type = success ? 'triangle' : 'sawtooth'
         oscillator.frequency.setValueAtTime(frequency, start)
-        if (!success) oscillator.frequency.exponentialRampToValueAtTime(68, start + duration)
+        oscillator.frequency.exponentialRampToValueAtTime(success ? 52 : 68, start + duration)
         gain.gain.setValueAtTime(0.001, start); gain.gain.exponentialRampToValueAtTime(0.075, start + 0.015); gain.gain.exponentialRampToValueAtTime(0.001, start + duration)
-        oscillator.connect(gain).connect(ctx.destination); oscillator.start(start); oscillator.stop(start + duration)
+        oscillator.connect(gain).connect(speakers(ctx)); oscillator.start(start); oscillator.stop(start + duration)
         oscillator.onended = () => { oscillator.disconnect(); gain.disconnect() }
       })
     } catch { /* Optional audio feedback. */ }
@@ -59,26 +81,30 @@ export function usePlayerInventory() {
   const profileQuery = useQuery({
     queryKey: key, enabled: !authLoading,
     queryFn: async () => {
-      if (!userId) return loadGuest()
-      const existing = await profiles.list({ where: { userId }, limit: 1 })
-      if (existing[0]) return existing[0]
+      const existing = await loadSave(userId)
+      if (existing || !userId) return existing
       try {
         await profiles.create({ id: userId, userId, coins: 550, partyHatOwned: false, capOwned: false, crownOwned: false, plushieOwned: false, bodyColor: '#fefefe', equippedCosmetic: 'none' })
       } catch (error) {
-        const raced = await profiles.list({ where: { userId }, limit: 1 })
-        if (raced[0]) return raced[0]
+        const raced = await loadSave(userId)
+        if (raced) return raced
         throw error
       }
-      const created = (await profiles.list({ where: { userId }, limit: 1 }))[0]
-      if (!created) throw new Error('Could not load your inventory.')
+      const created = await loadSave(userId)
+      if (!created) throw new Error('Your save would not open.')
       return created
     },
   })
   const profile = profileQuery.data
-  const coins = profile ? Number(profile.coins) : 0
-  const item = profile?.equippedCosmetic
-  const equipped: Cosmetic = item === 'antenna' ? item : item && item !== 'plushie' && item in flags && profile?.[flags[item as keyof typeof flags]] ? item as Cosmetic : 'none'
+  const owning = useSyncExternalStore(theOwner.subscribe, isOwning, () => false), coins = !profile ? 0 : owning ? Infinity : Number(profile.coins)
+  const hornsWon = isImpossibleBeaten(), moderating = useSyncExternalStore(mod.subscribe, () => mod.get().on, () => false)
+  const owned = ownedBy(profile, hornsWon, moderating, owning)
+  const equipped = wornHat(profile, hornsWon, moderating, owning)
+  const outfit = wornClothes(profile)
+  const gear = wornGear(profile)
   const plushieEquipped = !!profile?.plushieOwned && !!profile?.plushieEquipped
+  // Every Monster is the owner's, however far they really got
+  const rank = rankOf(owning ? TOP_LEVEL : levelOf(profile), coins), beast = owning ? readBeast(profile?.monster) : beastOf(profile)
   const bodyColor = draftColor?.owner === owner ? draftColor.color : profile?.bodyColor ?? '#fefefe'
 
   function setBodyColor(color: string) {
@@ -88,7 +114,7 @@ export function usePlayerInventory() {
     const updated = { ...profile, bodyColor: color }
     if (!userId) {
       try { const current = loadGuest(); localStorage.setItem(SAVE_KEY, JSON.stringify({ ...current, bodyColor: color })); queryClient.setQueryData(key, updated) }
-      catch { toast.error('Browser storage is unavailable; this color could not be saved.') }
+      catch { toast.error('This browser will not let me save. The paint lasts until you leave.') }
       return
     }
     // Cache a color draft immediately so closing a tab during the debounce cannot lose it.
@@ -98,7 +124,7 @@ export function usePlayerInventory() {
       void profiles.update(profile.id, { bodyColor: color, updatedAt: new Date().toISOString() }).then(() => {
         try { if (localStorage.getItem(`ap3x-color-draft:${userId}`) === color) localStorage.removeItem(`ap3x-color-draft:${userId}`) } catch { /* Optional local cache. */ }
         void queryClient.invalidateQueries({ queryKey: key })
-      }).catch(() => toast.error('Color saved on this browser; cloud sync failed.'))
+      }).catch(() => toast.error('Paint saved here, but not to your account.'))
     }, 250)
   }
   useEffect(() => {
@@ -110,63 +136,58 @@ export function usePlayerInventory() {
       void profiles.update(profile.id, { bodyColor: saved }).then(() => {
         try { if (localStorage.getItem(`ap3x-color-draft:${userId}`) === saved) localStorage.removeItem(`ap3x-color-draft:${userId}`) } catch { /* Optional local cache. */ }
         void queryClient.invalidateQueries({ queryKey: ['player-cosmetics', userId] })
-      }).catch(() => toast.error('Cloud color sync is unavailable.'))
+      }).catch(() => toast.error('Paint saved here, but not to your account.'))
     }
   }, [userId, profile?.id, queryClient])
 
   const inventoryMutation = useMutation({
     mutationFn: async (action: ShopAction) => {
-      const current = userId ? (await profiles.list({ where: { userId }, limit: 1 }))[0] : loadGuest()
-      if (!current) throw new Error('Your inventory is still loading.')
-      const updated = { ...current, updatedAt: new Date().toISOString() }
-      const purchase = action.startsWith('buy-')
-      const cosmetic = (purchase ? action.slice(4) : action) as Cosmetic
-      if (purchase && cosmetic in prices) {
-        const name = cosmetic as keyof typeof prices
-        if (current[flags[name]]) throw new Error('You already own this cosmetic.')
-        if (Number(current.coins) < prices[name]) throw new InsufficientPoints(`You need ${prices[name]} DNA points for this cosmetic.`)
-        updated.coins = Number(current.coins) - prices[name]; updated[flags[name]] = true
-      } else {
-        if (cosmetic in flags && !current[flags[cosmetic as keyof typeof flags]]) throw new Error('Buy this cosmetic before equipping it.')
-        if (cosmetic === 'plushie') updated.plushieEquipped = !current.plushieEquipped
-        else updated.equippedCosmetic = current.equippedCosmetic === cosmetic ? 'none' : cosmetic
+      const current = await loadSave(userId)
+      if (!current) throw new Error('Still finding your things.')
+      const updated = { ...onTheHouse(current, save => applyShopAction(save, action, isImpossibleBeaten(), mod.get().on, isOwning())), updatedAt: new Date().toISOString() }
+      if (!userId) {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
+        return updated
       }
-      if (userId) {
+      const { coins, partyHatOwned, capOwned, crownOwned, plushieOwned, plushieEquipped, equippedCosmetic, updatedAt } = updated
+      saveWardrobe(userId, updated)
+      try {
         // Only patch the relevant columns: a color change cannot overwrite a wallet purchase.
-        await profiles.update(current.id, purchase ? { coins: updated.coins, partyHatOwned: updated.partyHatOwned, capOwned: updated.capOwned, crownOwned: updated.crownOwned, plushieOwned: updated.plushieOwned, updatedAt: updated.updatedAt } : action === 'plushie' ? { plushieEquipped: updated.plushieEquipped, updatedAt: updated.updatedAt } : { equippedCosmetic: updated.equippedCosmetic, updatedAt: updated.updatedAt })
-        return (await profiles.list({ where: { userId }, limit: 1 }))[0]
+        await profiles.update(current.id, action.startsWith('buy-') ? { coins, partyHatOwned, capOwned, crownOwned, plushieOwned, updatedAt } : { plushieEquipped, equippedCosmetic, updatedAt })
+      } catch (error) {
+        saveWardrobe(userId, current) // Nothing was paid, so nothing was bought
+        throw error
       }
-      localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
-      return loadGuest()
+      return updated
     },
     onSuccess: (updated, action) => {
       queryClient.setQueryData(key, updated)
-      if (action.startsWith('buy-')) sound(true)
-      toast.success(action.startsWith('buy-') ? 'Cosmetic purchased!' : updated?.equippedCosmetic === 'none' ? 'Cosmetic removed' : 'Cosmetic equipped')
+      if (action.startsWith('buy-')) { sound(true); toast.success('Sold', { description: 'Yours for good. It is on your pegs, under Wear.' }) }
+      else toast.success(isWorn(action as WearableId, { hat: wornHat(updated, isImpossibleBeaten(), mod.get().on, isOwning()), clothes: wornClothes(updated), plushie: !!updated.plushieEquipped, gear: wornGear(updated) }) ? 'On' : 'Off')
     },
     onError: (error, action) => {
       if (error instanceof InsufficientPoints) {
         clearTimeout(flashTimer.current); setFailedAction(action)
         flashTimer.current = setTimeout(() => setFailedAction(null), 650); sound(false)
       }
-      toast.error(error instanceof Error ? error.message : 'Could not save your inventory.')
+      toast.error(error instanceof Error ? error.message : 'That did not save. Try again.')
     },
     onSettled: () => { pending.current = false },
   })
   function performInventoryAction(action: ShopAction) {
     if (pending.current) return
-    try { audio.current ??= new AudioContext(); if (audio.current.state === 'suspended') void audio.current.resume().catch(() => {}) } catch { /* Optional sound. */ }
-    if (!profile || authLoading) { toast.info('Your inventory is loading. Please try again.'); return }
+    getAudio()
+    if (!profile || authLoading) { toast.info('Still finding your things. Try again in a second.'); return }
     pending.current = true; inventoryMutation.mutate(action)
   }
   const beltMutation = useMutation({
     mutationFn: async (items: BeltItem[]) => {
-      if (!profile || items.length !== 6 || items.some(item => item !== null && !isKnife(item))) throw new Error('Invalid belt inventory')
-      if (pending.current) throw new Error('Inventory busy. Please try again.')
+      if (!profile || items.length !== 6 || items.some(item => item !== null && !isInventoryItem(item))) throw new Error('Invalid belt inventory')
+      if (pending.current) throw new Error('One thing at a time. Try again.')
       pending.current = true
       try {
-        const current = userId ? (await profiles.list({ where: { userId }, limit: 1 }))[0] : loadGuest()
-        if (!current || current.id !== profile.id) throw new Error('Inventory unavailable')
+        const current = await loadSave(userId)
+        if (!current || current.id !== profile.id) throw new Error('Your save would not open.')
         // Refuse a stale belt snapshot rather than overwriting a dispense or another tab's edit.
         if ((current.beltItems ?? '[null,null,null,null,null,null]') !== (profile.beltItems ?? '[null,null,null,null,null,null]')) throw new Error('Belt changed. Reopen your inventory and try again.')
         const patch = { beltItems: JSON.stringify(items), updatedAt: new Date().toISOString() }
@@ -177,71 +198,123 @@ export function usePlayerInventory() {
       } finally { pending.current = false }
     },
     onSuccess: updated => { queryClient.setQueryData(key, updated) },
-    onError: () => { toast.error('Belt save failed. Please try again.'); void queryClient.invalidateQueries({ queryKey: key }) },
+    onError: () => { toast.error('Your belt did not save. Try again.'); void queryClient.invalidateQueries({ queryKey: key }) },
   })
   let beltItems: BeltItem[] = Array(6).fill(null)
   try {
     const parsed: unknown = JSON.parse(profile?.beltItems ?? '[]')
     if (Array.isArray(parsed) && parsed.length === 6) beltItems = parsed.map(item => isInventoryItem(item) ? item : null)
   } catch { /* Older saves have an empty belt. */ }
-  // Serialize wallet writes with cosmetic purchases. A dispense saves wallet + belt in one row patch.
-  async function walletChange(knife?: KnifeItem) {
-    if (!profile || authLoading) throw new Error('Your inventory is loading.')
-    if (pending.current) throw new Error('Inventory busy. Please try again.')
+  /** Puts winnings in the bank and on the tally */
+  async function bank(current: SavedProfile, patch: Partial<PlayerCosmeticsRow>, won: number) {
+    const before = earnedBy(current), earned = before + Math.max(0, won), updated: SavedProfile = { ...current, ...patch, earned }
+    if (userId) { await profiles.update(current.id, patch); try { saveWardrobe(userId, updated) } catch { /* The DNA is safe. The tally is worked out again from it next time. */ } }
+    else localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
+    queryClient.setQueryData(key, updated)
+  }
+  /** Buys the next level, or several */
+  async function levelUp(many: number) {
+    if (!profile || authLoading) { toast.info('Still finding your things. Try again in a second.'); return }
+    if (pending.current) return
+    if (isOwning()) { toast('There is nothing above you.', { description: 'Every Monster is already yours.' }); return }
     pending.current = true
     try {
-      const current = userId ? (await profiles.list({ where: { userId }, limit: 1 }))[0] : loadGuest()
-      if (!current) throw new Error('Inventory unavailable.')
-      const patch: Partial<PlayerCosmeticsRow> = { coins: Number(current.coins) + (knife ? -10 : 3), updatedAt: new Date().toISOString() }
-      if (knife) {
-        if (Number(current.coins) < 10) { sound(false); throw new Error('Insufficient DNA points · need 10') }
+      const current = await loadSave(userId)
+      if (!current) throw new Error('Your save would not open.')
+      const from = levelOf(current), updated: SavedProfile = { ...buyLevels(current, many), updatedAt: new Date().toISOString() }, to = levelOf(updated), opened = opensBetween(from, to)
+      if (userId) {
+        saveWardrobe(userId, updated)
+        try { await profiles.update(current.id, { coins: updated.coins, updatedAt: updated.updatedAt }) } catch (error) { saveWardrobe(userId, current); throw error }
+      } else localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
+      queryClient.setQueryData(key, updated); sound(true)
+      toast.success(`Level ${to}`, { description: opened.length ? `${opened.map(b => b.name).join(' and ')} is yours. Put it on under Wear, Monster.` : priceOf(to) ? `The next one is ${priceOf(to)} DNA.` : 'As far as it goes.' })
+    } catch (error) { sound(false); toast.error(error instanceof Error ? error.message : 'That did not save. Try again.') }
+    finally { pending.current = false }
+  }
+  /** They were still standing when the clock ran out. The first time that happens they get to keep what it did to them. */
+  async function survive() {
+    while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
+    pending.current = true
+    try {
+      const current = await loadSave(userId)
+      if (!current || current.survived) return
+      const updated: SavedProfile = { ...current, survived: true }
+      if (userId) saveWardrobe(userId, updated); else localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
+      queryClient.setQueryData(key, updated)
+      setTimeout(() => toast.success('BTM survivor is yours', { description: 'Half a face and one good arm. It is on your pegs, under Wear.', duration: 7000 }), 900)
+    } catch { toast.error('You lived, but this browser will not let me save it.') }
+    finally { pending.current = false }
+  }
+  /** Which Monster to turn into. Refuses one that has not been reached. */
+  async function chooseBeast(id: Beast) {
+    if (!profile || authLoading) { toast.info('Still finding your things. Try again in a second.'); return }
+    if (!beastOpen(id, rank.level)) { sound(false); toast.error(`${BEASTS[id].name} opens at level ${BEASTS[id].level}`, { description: `You are level ${rank.level}. Buy your way up with DNA.` }); return }
+    if (beast === id) return
+    while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
+    pending.current = true
+    try {
+      const current = await loadSave(userId)
+      if (!current) throw new Error('Your save would not open.')
+      const updated: SavedProfile = { ...current, monster: id }
+      if (userId) saveWardrobe(userId, updated); else localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
+      queryClient.setQueryData(key, updated)
+      toast.success(`${BEASTS[id].name} it is`, { description: 'If you are drawn, that is what you turn into.' })
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'That did not save. Try again.') }
+    finally { pending.current = false }
+  }
+  // Serialize wallet writes with cosmetic purchases. A dispense saves wallet + belt in one row patch.
+  async function walletChange(bought?: { item: InventoryItem; price: number }, won = 3) {
+    if (!profile || authLoading) throw new Error('Still finding your things.')
+    if (pending.current) throw new Error('One thing at a time. Try again.')
+    pending.current = true
+    try {
+      const current = await loadSave(userId)
+      if (!current) throw new Error('Your save would not open.')
+      const patch: Partial<PlayerCosmeticsRow> = { coins: Number(current.coins) + (bought ? isOwning() ? 0 : -bought.price : won), updatedAt: new Date().toISOString() }
+      if (bought) {
+        if (!isOwning() && Number(current.coins) < bought.price) { sound(false); throw new Error(`Not enough DNA. It costs ${bought.price}`) }
         const parsed: unknown = JSON.parse(current.beltItems ?? '[]')
         const items: BeltItem[] = Array.isArray(parsed) && parsed.length === 6 ? parsed.map(item => isInventoryItem(item) ? item : null) : Array(6).fill(null)
         const slot = items.indexOf(null)
-        if (slot < 0) throw new Error('Belt full · no DNA deducted')
-        items[slot] = knife; patch.beltItems = JSON.stringify(items)
+        if (slot < 0) throw new Error('No loop free on your belt. Kept your DNA')
+        items[slot] = bought.item; patch.beltItems = JSON.stringify(items)
       }
-      if (userId) await profiles.update(current.id, patch)
-      else localStorage.setItem(SAVE_KEY, JSON.stringify({ ...current, ...patch }))
-      queryClient.setQueryData(key, { ...current, ...patch })
+      // One of the shop's is paid for once, however many times it gets left on a floor
+      const kept: SavedProfile = bought && isShopGun(bought.item) && !current.wardrobe?.includes(bought.item) ? { ...current, wardrobe: [...(current.wardrobe ?? []), bought.item] } : current
+      await bank(kept, patch, bought ? 0 : won)
       sound(true)
     } finally { pending.current = false }
   }
-  // Deduct DNA penalty upon suit destruction
-  async function deductDna(amount = 10) {
-    if (!profile || authLoading) return
+  /** Pays out a finished course, `times` over if it was cursed, and once a day however it was. Throws when the save fails, leaving the reward unclaimed so it can be tried again. */
+  async function rewardChallenge(difficulty: ChallengeDifficulty, times = 1): Promise<ChallengeReward> {
+    if (authLoading) throw new Error('Your save is still loading. Press the button again.')
+    while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
+    pending.current = true
     try {
-      const current = userId ? (await profiles.list({ where: { userId }, limit: 1 }))[0] : loadGuest()
-      if (!current) return
-      const nextCoins = Math.max(0, Number(current.coins) - amount)
-      const patch: Partial<PlayerCosmeticsRow> = { coins: nextCoins, updatedAt: new Date().toISOString() }
-      if (userId) await profiles.update(current.id, patch)
-      else localStorage.setItem(SAVE_KEY, JSON.stringify({ ...current, ...patch }))
-      queryClient.setQueryData(key, { ...current, ...patch })
-      sound(false)
-    } catch {}
-  }
-
-  // Award DNA points from challenges or milestones
-  async function addDna(amount: number) {
-    if (authLoading) return
-    try {
-      const current = userId ? (await profiles.list({ where: { userId }, limit: 1 }))[0] : loadGuest()
-      if (!current) return
-      const nextCoins = Number(current.coins) + amount
-      const patch: Partial<PlayerCosmeticsRow> = { coins: nextCoins, updatedAt: new Date().toISOString() }
-      if (userId) await profiles.update(current.id, patch)
-      else localStorage.setItem(SAVE_KEY, JSON.stringify({ ...current, ...patch }))
-      queryClient.setQueryData(key, { ...current, ...patch })
+      const reward = { dna: isChallengeRewardClaimable(difficulty) ? payFor(difficulty, times) : 0, unlocked: difficulty === 'impossible' && !isImpossibleBeaten() }
+      if (reward.dna) {
+        const current = await loadSave(userId)
+        if (!current) throw new Error('Your save could not be loaded. Press the button again.')
+        const patch: Partial<PlayerCosmeticsRow> = { coins: Number(current.coins) + reward.dna, updatedAt: new Date().toISOString() }
+        await bank(current, patch, reward.dna)
+      }
+      markChallengeBeaten(difficulty)
       sound(true)
-    } catch {}
+      return reward
+    } finally { pending.current = false }
   }
 
   // Rewards wait behind an in-flight purchase rather than being lost to its lock.
   async function rewardDefeat() {
     while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
-    try { await walletChange(); toast.success('+3 DNA · training dummy defeated') }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Reward save failed') }
+    try { await walletChange(); toast.success('3 DNA off the dummy') }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'That DNA did not save') }
   }
-  return { userId, authLoading, profileQuery, profile, coins, equipped, plushieEquipped, bodyColor, setBodyColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt: beltMutation.mutateAsync, beltBusy: beltMutation.isPending, purchaseKnife: (knife: KnifeItem) => walletChange(knife), rewardDefeat, deductDna, addDna }
+  /** DNA won in a fight. Waits its turn like the other rewards. */
+  async function earn(dna: number, why: string) {
+    while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
+    try { await walletChange(undefined, dna); toast.success(`${dna} DNA ${why}`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'That DNA did not save') }
+  }
+  return { rank, levelUp, survive, beast, chooseBeast, earn, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, gear, plushieEquipped, bodyColor, setBodyColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt: beltMutation.mutateAsync, beltBusy: beltMutation.isPending, guns: new Set((profile?.wardrobe ?? []).filter(isShopGun)) as ReadonlySet<string>, purchaseItem: (item: InventoryItem, price: number) => walletChange({ item, price }), rewardDefeat, rewardChallenge }
 }

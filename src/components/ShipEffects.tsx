@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Color, Group, Vector3 } from 'three'
-import type { BufferAttribute, Points } from 'three'
+import { Fog, Color, Group, Vector3 } from 'three'
+import type { BufferAttribute, Points, Sprite } from 'three'
+import { softBlob } from '@/lib/contactShadow'
 import { useTexture } from '@react-three/drei'
 import planetSurface from '../assets/planet-surface.png'
 import { MiniAvatar } from './RobotAvatar'
@@ -15,27 +16,26 @@ function Vent({ position, phase }: { position: [number, number, number]; phase: 
     steam.current.children.forEach((puff, i) => {
       const age = Math.max(0, t - i * 0.16)
       puff.position.set(Math.sin(i * 2 + age) * age * 0.12, 0.15 + age * 0.7, 0)
-      puff.scale.setScalar(0.2 + age * 0.22)
+      puff.scale.setScalar(0.3 + age * 0.62)
+      // Thins out as it spreads, so it never just switches off
+      ;((puff as Sprite).material).opacity = 0.2 * Math.min(1, age * 3) * Math.max(0, 1 - age / 2.6)
     })
   })
   return (
     <group position={position}>
       <mesh position={[0, 0.08, 0]}>
         <boxGeometry args={[1.1, 0.16, 0.7]} />
-        <meshStandardMaterial color="#344743" metalness={0.8} roughness={0.45} />
+        <meshStandardMaterial color="#5a5442" metalness={0.6} roughness={0.45} />
       </mesh>
       {[-0.3, -0.15, 0, 0.15, 0.3].map(x => (
         <mesh key={x} position={[x, 0.17, 0]}>
           <boxGeometry args={[0.065, 0.025, 0.5]} />
-          <meshStandardMaterial color="#111c1d" />
+          <meshStandardMaterial color="#161713" />
         </mesh>
       ))}
       <group ref={steam} visible={false}>
         {Array.from({ length: 8 }, (_, i) => (
-          <mesh key={i}>
-            <sphereGeometry args={[0.55, 12, 8]} />
-            <meshBasicMaterial color="#c7dcda" transparent opacity={0.11} depthWrite={false} />
-          </mesh>
+          <sprite key={i} raycast={() => {}}><spriteMaterial map={softBlob()} color="#d6d0bc" transparent opacity={0} depthWrite={false} /></sprite>
         ))}
       </group>
     </group>
@@ -53,7 +53,7 @@ export function ShipVents() {
 }
 
 /**
- * Deep Cosmic Space Skybox outside the ship (does not affect park map)
+ * Deep Cosmic Space Skybox outside the ship
  */
 export function ShipSpaceSky() {
   const { scene } = useThree()
@@ -62,7 +62,8 @@ export function ShipSpaceSky() {
     const prevBg = scene.background
     const prevFog = scene.fog
     scene.background = new Color('#010208')
-    scene.fog = null
+    // Only what is this side of the glass. Nothing out there has any air in it to hang about in.
+    scene.fog = new Fog('#12151b', 9, 62)
     return () => {
       scene.background = prevBg
       scene.fog = prevFog
@@ -75,7 +76,7 @@ export function ShipSpaceSky() {
       <mesh position={[25, 15, -70]} rotation={[0, -0.4, 0.2]}>
         <planeGeometry args={[120, 80]} />
         <meshBasicMaterial
-          color="#220b38"
+          color="#1b1d2b"
           transparent
           opacity={0.35}
           depthWrite={false}
@@ -85,7 +86,7 @@ export function ShipSpaceSky() {
       <mesh position={[-35, -10, -80]} rotation={[0, 0.3, -0.15]}>
         <planeGeometry args={[110, 70]} />
         <meshBasicMaterial
-          color="#0b2438"
+          color="#14242c"
           transparent
           opacity={0.32}
           depthWrite={false}
@@ -95,7 +96,7 @@ export function ShipSpaceSky() {
       <mesh position={[0, 30, -90]}>
         <planeGeometry args={[140, 60]} />
         <meshBasicMaterial
-          color="#1a082e"
+          color="#241a1a"
           transparent
           opacity={0.28}
           depthWrite={false}
@@ -181,8 +182,9 @@ export function ExteriorStars() {
   const count = 1200
   const speeds = useRef<Float32Array>(new Float32Array(count))
 
-  const isInsideShip = (x: number, y: number, z: number) => {
-    return Math.abs(x) < 11.5 && y > -1.5 && y < 9.5 && z > -21.0 && z < 19.0
+  /** They fly straight along the ship, so only where they are across it matters */
+  const isInsideShip = (x: number, y: number) => {
+    return Math.abs(x) < 11.5 && y > -1.5 && y < 9.5
   }
 
   const generateOutsidePosition = (): [number, number, number] => {
@@ -191,7 +193,7 @@ export function ExteriorStars() {
     let z = -110 + Math.random() * 145
 
     // Ensure stars never spawn inside the spaceship cabin
-    if (isInsideShip(x, y, z)) {
+    if (isInsideShip(x, y)) {
       if (Math.random() > 0.5) {
         x = (Math.sign(x) || 1) * (13.5 + Math.random() * 65)
       } else {
@@ -226,7 +228,7 @@ export function ExteriorStars() {
         array[i * 3 + 2] = 35
         let x = (Math.random() - 0.5) * 160
         let y = (Math.random() - 0.5) * 110 + 6
-        if (isInsideShip(x, y, 35)) {
+        if (isInsideShip(x, y)) {
           x = (Math.sign(x) || 1) * (13.5 + Math.random() * 65)
         }
         array[i * 3] = x
@@ -248,7 +250,7 @@ export function ExteriorStars() {
       </bufferGeometry>
       <pointsMaterial
         color="#e4f2ff"
-        size={0.24}
+        size={0.16}
         sizeAttenuation
         fog={false}
         depthWrite={false}
@@ -318,85 +320,4 @@ export function FloatingAstronaut() {
       <MiniAvatar color="#ffffff" speaking={0} equipped="none" ragdoll />
     </group>
   )
-}
-
-export function ShipAmbience({ active }: { active: boolean }) {
-  useEffect(() => {
-    if (!active) return
-
-    // Looped MP3 soundtrack for the ship cabin (from uploaded user audio)
-    const music = new Audio('/audio/ship-ambient.mp3')
-    music.loop = true
-    music.volume = 0.55
-    let musicStarted = false
-
-    const startMusic = () => {
-      if (musicStarted) return
-      music
-        .play()
-        .then(() => {
-          musicStarted = true
-        })
-        .catch(() => {})
-    }
-
-    startMusic()
-    window.addEventListener('pointerdown', startMusic)
-    window.addEventListener('keydown', startMusic)
-    window.addEventListener('click', startMusic)
-
-    const audio = new AudioContext()
-    const master = audio.createGain()
-    master.gain.value = 0.08
-    master.connect(audio.destination)
-    const hum = audio.createOscillator()
-    const low = audio.createGain()
-    hum.type = 'sine'
-    hum.frequency.value = 54
-    low.gain.value = 0.2
-    hum.connect(low).connect(master)
-    hum.start()
-    const drone = audio.createOscillator()
-    const droneGain = audio.createGain()
-    drone.type = 'sine'
-    drone.frequency.value = 82
-    droneGain.gain.value = 0.05
-    drone.connect(droneGain).connect(master)
-    drone.start()
-    const buffer = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    let timer: ReturnType<typeof setTimeout>
-    const hiss = () => {
-      if (audio.state === 'closed') return
-      const source = audio.createBufferSource()
-      const filter = audio.createBiquadFilter()
-      const gain = audio.createGain()
-      source.buffer = buffer
-      filter.type = 'lowpass'
-      filter.frequency.value = 1200
-      const now = audio.currentTime
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.3)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.5)
-      source.connect(filter).connect(gain).connect(master)
-      source.start(now)
-      source.stop(now + 2.6)
-      timer = setTimeout(hiss, 11000)
-    }
-    void audio.resume().catch(() => {})
-    timer = setTimeout(hiss, 1000)
-    return () => {
-      music.pause()
-      music.currentTime = 0
-      window.removeEventListener('pointerdown', startMusic)
-      window.removeEventListener('keydown', startMusic)
-      window.removeEventListener('click', startMusic)
-      clearTimeout(timer)
-      hum.stop()
-      drone.stop()
-      void audio.close()
-    }
-  }, [active])
-  return null
 }

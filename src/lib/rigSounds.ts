@@ -1,0 +1,26 @@
+import { hiss, play, voice } from './gameSounds'
+
+/** WHAT IT SOUNDS LIKE when something made of plastic is asked to be an engine, and everything else that is new in that bedroom. */
+/** A key, a cough, a second cough, and then to everybody's surprise it catches */
+export const playIgnition = (volume: number) => play(volume, ctx => {
+  hiss(ctx, { length: 0.03, from: 3400, to: 1300, volume: 0.35 * volume, q: 1.5, attack: 0.001 }); for (const [at, long, to] of [[0.05, 0.13, 74], [0.21, 0.15, 88], [0.4, 0.62, 148]] as const) voice(ctx, { at, length: long, from: 52, to, volume: 0.24 * volume, rasp: 24, attack: 0.012, type: 'sawtooth' })
+  hiss(ctx, { at: 0.4, length: 0.5, from: 420, to: 1500, volume: 0.12 * volume, q: 0.7, attack: 0.05 })
+})
+/** And off, in its own time */
+export const playIgnitionOff = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.03, from: 2400, to: 900, volume: 0.32 * volume, q: 1.5, attack: 0.001 }); voice(ctx, { at: 0.02, length: 0.5, from: 118, to: 34, volume: 0.22 * volume, rasp: 19, attack: 0.01, type: 'sawtooth' }) })
+/** One turn of a very small engine. `fast` is how hard it is working, nothing to one. */
+export const playPutter = (volume: number, fast: number) => play(volume, ctx => { const hertz = 58 + fast * 74 + Math.random() * 5; voice(ctx, { length: 0.1, from: hertz * 1.15, to: hertz, volume: 0.13 * volume, rasp: 30 + fast * 26, attack: 0.008, type: 'sawtooth' }); hiss(ctx, { length: 0.05, from: 620 + fast * 700, to: 380, volume: 0.05 * volume, q: 1.1, attack: 0.004 }) })
+/** All of the studs, one after another, and then the last few at once */
+export const playLocked = (volume: number, many = 8) => play(volume, ctx => { const n = Math.min(11, Math.max(3, many)); for (let i = 0; i < n; i++) { const at = (i / n) ** 0.7 * 0.28; hiss(ctx, { at, length: 0.018, from: 3600 - i * 90, to: 1500, volume: 0.24 * volume, q: 1.9, attack: 0.001 }); voice(ctx, { at, length: 0.035, from: 900 + i * 45, to: 420, volume: 0.07 * volume, attack: 0.001, type: 'triangle' }) } })
+export const playRigScrape = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.16, from: 1900, to: 700, volume: 0.3 * volume, q: 1.2, attack: 0.002, rasp: 44 }); voice(ctx, { length: 0.07, from: 210, to: 95, volume: 0.24 * volume, attack: 0.001, type: 'triangle' }) })
+/** Foam, out of a tube, on a spring */
+export const playFoamDart = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.07, from: 1500, to: 480, volume: 0.34 * volume, q: 1.4, attack: 0.001 }); voice(ctx, { length: 0.09, from: 430, to: 170, volume: 0.13 * volume, attack: 0.001, type: 'triangle' }) })
+export const playFoamHit = (volume: number) => play(volume, ctx => { voice(ctx, { length: 0.06, from: 260, to: 120, volume: 0.2 * volume, attack: 0.001 }); hiss(ctx, { length: 0.03, from: 1100, to: 500, volume: 0.16 * volume, q: 1, attack: 0.001 }) })
+/** Down goes the lever, and something starts to tick */
+export const playToasterDown = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.05, from: 900, to: 2600, volume: 0.2 * volume, q: 2, attack: 0.004 }); hiss(ctx, { at: 0.1, length: 0.04, from: 2200, to: 600, volume: 0.42 * volume, q: 1, attack: 0.001 }); voice(ctx, { at: 0.1, length: 0.09, from: 190, to: 80, volume: 0.24 * volume, attack: 0.001 }); for (let i = 0; i < 9; i++) hiss(ctx, { at: 0.28 + i * 0.145, length: 0.012, from: 5200, to: 4100, volume: 0.09 * volume, q: 6, attack: 0.001 }) })
+export const playToasterUp = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.035, from: 3100, to: 700, volume: 0.5 * volume, q: 1, attack: 0.001 }); for (const [at, hertz] of [[0, 210], [0.03, 330], [0.06, 260]] as const) voice(ctx, { at, length: 0.24, from: hertz, to: hertz * 1.9, volume: 0.11 * volume, rasp: 34, attack: 0.002, type: 'triangle' }); voice(ctx, { at: 0.05, length: 0.9, from: 1975, to: 1968, volume: 0.09 * volume, attack: 0.002, type: 'sine' }) })
+export const playUpdraught = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.7, from: 380, to: 1500, volume: 0.36 * volume, q: 0.7, attack: 0.06 }); voice(ctx, { length: 0.4, from: 110, to: 240, volume: 0.12 * volume, rasp: 40, attack: 0.03, type: 'sawtooth' }) })
+export const playPcPower = (volume: number, on: boolean) => play(volume, ctx => { hiss(ctx, { length: 0.03, from: 2200, to: 900, volume: 0.3 * volume, q: 1.4, attack: 0.001 }); if (on) { voice(ctx, { at: 0.12, length: 0.16, from: 988, to: 988, volume: 0.1 * volume, attack: 0.003, type: 'square' }); hiss(ctx, { at: 0.05, length: 1.1, from: 240, to: 1100, volume: 0.13 * volume, q: 0.8, attack: 0.3 }) } else hiss(ctx, { at: 0.03, length: 0.9, from: 1000, to: 160, volume: 0.13 * volume, q: 0.8, attack: 0.02 }) })
+/** Paper, coming down off a roll in a hurry */
+export const playUnroll = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.34, from: 2400, to: 5200, volume: 0.22 * volume, q: 0.9, attack: 0.02, rasp: 38 }); hiss(ctx, { at: 0.34, length: 0.05, from: 1800, to: 700, volume: 0.35 * volume, q: 1, attack: 0.001 }) })
+export const playPin = (volume: number) => play(volume, ctx => { hiss(ctx, { length: 0.02, from: 5200, to: 2100, volume: 0.24 * volume, q: 2.2, attack: 0.001 }); voice(ctx, { length: 0.05, from: 560, to: 230, volume: 0.13 * volume, attack: 0.001, type: 'triangle' }) })

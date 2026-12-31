@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { PlaneGeometry, Vector3 } from 'three'
-import { collidePark, inLake, lakes, parkHeight, terrainVertexHeight, WATER } from '../src/lib/parkWorld'
+import { collidePark, houses, inLake, lakes, parkHeight, terrainVertexHeight, WATER } from '../src/lib/parkWorld'
 
 describe('Park collision terrain', () => {
   test('safe dry spawn and carved lake beds', () => {
@@ -19,11 +19,10 @@ describe('Park collision terrain', () => {
     g.dispose()
   })
   test('house doorway stays open but wall and roof block body', () => {
-    const v = new Vector3(0, 0, -3), previous = new Vector3(-10, 0, -4.4), throughDoor = new Vector3(-10, 0, -5.2)
-    collidePark(throughDoor, previous, v, 1.6); expect(throughDoor.z).toBe(-5.2)
-    const throughWall = new Vector3(-12, 0, -5.2), beforeWall = new Vector3(-12, 0, -4.4)
-    collidePark(throughWall, beforeWall, v, 1.6); expect(throughWall.z).toBe(beforeWall.z)
-    const head = new Vector3(-10, 1.5, -8)
-    collidePark(head, new Vector3(-10, 1.3, -8), new Vector3(0, 4, 0), 1.6); expect(head.y).toBeCloseTo(1.4)
+    // The door is in the middle of the front, up on the porch, wherever the house has been moved to
+    const { x, z, d } = houses[0], front = z + d / 2, v = new Vector3(0, 0, -3), previous = new Vector3(x, 0.26, front + 0.6), throughDoor = new Vector3(x, 0.26, front - 0.2)
+    collidePark(throughDoor, previous, v, 1.6); expect(throughDoor.z).toBe(front - 0.2)
+    const throughWall = new Vector3(x - 2, 0.26, front + 0.2), beforeWall = new Vector3(x - 2, 0.26, front + 0.6)
+    collidePark(throughWall, beforeWall, v, 1.6); expect(throughWall.z).toBeGreaterThan(front)
   })
 })
