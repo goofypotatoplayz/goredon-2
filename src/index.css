@@ -179,26 +179,8 @@
   }
 }
 
-/* Ensure all external AI watermarks, badges, and credit overlays are strictly hidden */
-#nl-badge-frame,
-[data-netlify-badge],
-.netlify-badge,
-#netlify-badge,
-[class*="netlify-badge"],
-[class*="built-with"],
-[id*="built-with"],
-[data-blink-widget],
-#blink-widget,
-.blink-widget,
-.gpt-selector-tooltip,
-iframe[src*="blink.new"],
-div[class*="watermark"],
-div[id*="watermark"] {
-  display: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
+/* The badge the host puts in the corner. Nothing but the game goes on the game's page. */
+#nl-badge-frame { display: none !important }
 
 /* ── What the interface is made of: docket paper, painted steel, tape and stencil spray ── */
 .paper {

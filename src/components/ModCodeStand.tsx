@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
 import { toast } from 'sonner'
 import { CODE_LENGTH, codeFits, mod, typed } from '@/lib/mod'
+import { owner, OWNER_KEY } from '@/lib/owner'
 import { FACES, MOD_STAND, PAD, type PadKey } from '@/lib/modStand'
 import { playKeypadSound, playWrongCodeSound } from '@/lib/gameSounds'
 import { buzz } from '@/lib/haptics'
@@ -60,8 +61,17 @@ export function ModCodeStand({ controllers, fingerVisuals }: { controllers: Grou
 
   const show = (next: string) => { entry.current = next; setCode(next) }
   const refuse = () => { show(''); setSays('wrong'); playWrongCodeSound(1); buzz('both', 0.35, 180) }
+  /** Not a moderator's code at all: the owner, on something they have not played on before. Anybody else is just wrong. */
+  const isOwner = async (key: string) => {
+    checking.current = true; setSays('checking'); const answer = await owner.restore(key); checking.current = false
+    if (answer === 'owner') { playKeypadSound(0.8, true); buzz('both', 1, 400); toast.success('It is you.', { description: 'You are the owner on this as well. The switch is on your watch.', duration: 6000 }) }
+    if (!here.current) return
+    if (answer === 'owner') { show(''); setSays(null) } else refuse()
+    if (answer === 'busy' || answer === 'lost') toast.error('Nobody answered.', { description: 'Try it again in a moment.' })
+  }
   const enter = async () => {
     if (!entry.current) return
+    if (entry.current.length === OWNER_KEY) { await isOwner(entry.current); return }
     if (entry.current.length < CODE_LENGTH) { refuse(); return }
     checking.current = true; setSays('checking')
     try {

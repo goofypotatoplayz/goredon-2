@@ -82,7 +82,7 @@ import { TuningPanel } from '@/components/TuningPanel'
 import { ComfortControls } from '@/components/ComfortControls'
 import { FEEL, isTuning } from '@/lib/tuning'
 import { GAME, THEME } from '@/lib/theme'
-import { BlinkClientBoundary } from '@/components/BlinkClientBoundary'
+import { BrowserOnly } from '@/components/BrowserOnly'
 import { AvatarShowcase, FaceDrawing, HeadCosmetic, MiniAvatar } from '@/components/RobotAvatar'
 import { BodyCosmetic } from '@/components/Wardrobe'
 import { Bone, BONE_FINGERS, BONE_THUMB } from '@/components/Bones'
@@ -115,9 +115,9 @@ import { vrMultiplayer } from '@/lib/multiplayer'
 import { RemoteVRPlayers } from '@/components/RemoteVRPlayers'
 import { VRLobbyBoard } from '@/components/VRLobbyBoard'
 import { ModCodeStand } from '@/components/ModCodeStand'
-import { OwnerStand } from '@/components/OwnerStand'
+import { OwnerSwitches } from '@/components/OwnerSwitches'
 import { WatchCase, WatchHologram } from '@/components/WatchCase'
-import { dnaText, isOwning, owner } from '@/lib/owner'
+import { dnaText, isOwning, owner, spaced } from '@/lib/owner'
 import { FaintHands, ModPanel, ModWristMenu } from '@/components/ModWristMenu'
 import {
   type ChallengeDifficulty,
@@ -190,7 +190,7 @@ import { isGun, isShopGun } from '@/lib/guns'
 const DUMMY_RADIUS = 0.25
 /** Starting places side by side, so players who join together do not appear inside each other. */
 const START_SPOTS = [-2.4, -1.2, 0, 1.2, 2.4]
-type WatchTab = 'color' | 'cosmetics' | 'shop' | 'coins' | 'challenges' | 'inventory' | 'maps'
+type WatchTab = 'color' | 'cosmetics' | 'shop' | 'coins' | 'challenges' | 'inventory' | 'maps' | 'owner'
 
 export const Route = createFileRoute('/')({
   head: () => ({
@@ -204,9 +204,9 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   return (
-    <BlinkClientBoundary fallback={<LoadingShell />}>
+    <BrowserOnly fallback={<LoadingShell />}>
       <MapTravelProvider><GameExperience /></MapTravelProvider>
-    </BlinkClientBoundary>
+    </BrowserOnly>
   )
 }
 
@@ -220,7 +220,7 @@ function GameExperience() {
   const [active, setActive] = useState(false)
   const [tuning] = useState(isTuning)
   const [vrAvailable, setVrAvailable] = useState(false)
-  const [watchOpen, setWatchOpen] = useState(false)
+  const [watchOpen, setWatchOpen] = useState(false), owns = useSyncExternalStore(owner.subscribe, () => owner.get().yes, () => false)
   const [selectedTab, setWatchTab] = useState<WatchTab>('color')
   // Challenges only offer Maps; the chosen tab comes back once the player leaves them.
   const inChallenge = destination.startsWith('challenge-')
@@ -448,7 +448,7 @@ function GameExperience() {
           {inHunt && mall.role !== 'watching' && <SelfDestruct />}
           {noInternet ? <div className="mt-4"><NoInternet /></div> : <>
           <div className="mt-4 flex flex-wrap gap-1.5">
-            {(inChallenge ? (['maps'] as const) : (['color', 'cosmetics', 'shop', 'coins', 'challenges', 'inventory', 'maps'] as const)).map(tab => <button key={tab} type="button" onClick={() => setWatchTab(tab)} aria-pressed={watchTab === tab} className="key flex-auto !px-1.5 text-center text-sm">{tab === 'coins' ? 'DNA' : tab === 'maps' ? 'Maps' : tab === 'color' ? 'Paint' : tab === 'cosmetics' ? 'Wear' : tab === 'inventory' ? 'Belt' : tab === 'challenges' ? 'Shaft' : 'Shop'}</button>)}
+            {(inChallenge ? (['maps'] as const) : (['color', 'cosmetics', 'shop', 'coins', 'challenges', 'inventory', 'maps', ...(owns ? ['owner' as const] : [])] as const)).map(tab => <button key={tab} type="button" onClick={() => setWatchTab(tab)} aria-pressed={watchTab === tab} className="key flex-auto !px-1.5 text-center text-sm">{tab === 'coins' ? 'DNA' : tab === 'owner' ? 'Owner' : tab === 'maps' ? 'Maps' : tab === 'color' ? 'Paint' : tab === 'cosmetics' ? 'Wear' : tab === 'inventory' ? 'Belt' : tab === 'challenges' ? 'Shaft' : 'Shop'}</button>)}
           </div>
           {watchTab === 'cosmetics' && <div className="mt-4"><MonsterPicker rank={rank} beast={beast} onBeast={id => void chooseBeast(id)} onLevel={many => void levelUp(many)} ready={!!profile} /></div>}
           {!inChallenge && <div className="mt-4 flex items-center justify-between gap-3 rounded-[2px] border border-[var(--screen)]/20 bg-black/35 p-3">
@@ -458,6 +458,7 @@ function GameExperience() {
           {!inChallenge && <FlashlightButton />}
           <ComfortControls />
           {watchTab === 'inventory' && <BeltPanel />}
+          {watchTab === 'owner' && <div className="mt-4"><OwnerSwitches crownOn={equipped === 'ownercrown'} onCrown={() => { if (!inventoryMutation.isPending) performInventoryAction('ownercrown') }} /></div>}
           {watchTab === 'color' && (
             <div className="mt-4 max-h-[50vh] overflow-y-auto pr-2 watch-scrollbar space-y-4 text-xs text-[var(--text)]">
               <label className="block" htmlFor="watch-hue">
@@ -2132,7 +2133,6 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
           </Suspense>
           <VRLobbyBoard controllers={controllers} fingerVisuals={fingerVisuals} />
           <ModCodeStand controllers={controllers} fingerVisuals={fingerVisuals} />
-          <OwnerStand controllers={controllers} fingerVisuals={fingerVisuals} onOwner={() => { if (equipped !== 'ownercrown') onInventoryAction('ownercrown') }} />
         </>
       )}
       <RemoteVRPlayers
@@ -2203,7 +2203,9 @@ const WON_AT: Partial<Record<string, string>> = { horns: 'TOP OF IMPOSSIBLE', su
 type WatchEntry = ShopEntry | typeof MONSTER | typeof HORNS | typeof SURVIVOR | typeof MOD_HAT | typeof OWNER_CROWN | typeof FACE_PAINT
 /** How far apart the places to go are on the watch, top to bottom, when there are that many of them */
 const mapRow = (many: number) => 0.36 / Math.max(6, many)
-const WATCH_TABS = ['color', 'cosmetics', 'shop', 'coins', 'inventory', 'maps'] as const
+const WATCH_TABS = ['color', 'cosmetics', 'shop', 'coins', 'inventory', 'maps'] as const, OWNERS_TABS = [...WATCH_TABS, 'owner'] as const
+/** The middle of each switch on the owner's page. High up, since the bottom of the page is behind the watch. */
+const ownerRow = (i: number) => 0.354 - i * 0.066
 /** Cells that fit on the watch at once; the rest is a page turn away */
 const WATCH_PAGE = 8
 const watchShopCell = (index: number) => ({ x: index % 2 ? 0.15 : -0.15, y: 0.36 - Math.floor(index / 2) * 0.062 })
@@ -2311,7 +2313,16 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
   const entries = allEntries.slice(page * WATCH_PAGE, (page + 1) * WATCH_PAGE)
   const worn = { hat: equipped, clothes: outfit, plushie: plushieEquipped, gear }
   const paint = useMyFace()
-  const owning = useSyncExternalStore(owner.subscribe, isOwning, () => false)
+  const { yes: owns, on: owning, key: ownerKey } = useSyncExternalStore(owner.subscribe, owner.get, owner.get)
+  // The switch stays on the watch when it is off, or there would be no way back
+  const tabs: readonly WatchTab[] = owns ? OWNERS_TABS : WATCH_TABS, tabWide = 0.6 / tabs.length, [telling, setTelling] = useState(false)
+  useEffect(() => { if (!telling) return; const timer = setTimeout(() => setTelling(false), 15_000); return () => clearTimeout(timer) }, [telling])
+  useEffect(() => { setTelling(false) }, [open, tab])
+  const crowned = owning && equipped === 'ownercrown', ownerRows = [
+    { label: 'OWNER RANK', says: owning ? 'ON' : 'OFF', lit: owning, dead: false, run: () => owner.use(!owning) },
+    { label: 'OWNER CROWN', says: crowned ? 'ON' : 'OFF', lit: crowned, dead: !owning, run: () => { if (!inventoryBusy) onInventoryAction('ownercrown') } },
+    { label: 'OWNER KEY', says: telling ? 'HIDE' : 'SHOW', lit: telling, dead: false, run: () => setTelling(!telling) },
+  ]
   const hologramMaterial = useRef<MeshBasicMaterial>(null)
   const personalBelt = useBelt()
   const zone = useRef('')
@@ -2341,7 +2352,8 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
       if (Math.abs(pointer.x) < 0.12 && Math.abs(pointer.y) < 0.08) next = 'watch'
       else if (open && torch && pointer.y > 0.66 && pointer.y < 0.76 && Math.abs(pointer.x) < 0.28) next = 'flashlight'
       else if (open && pointer.y > 0.54 && pointer.y < 0.65 && Math.abs(pointer.x) < 0.28) next = 'mic'
-      else if (open && pointer.y > 0.38 && pointer.y < 0.48 && Math.abs(pointer.x) < 0.30) next = inChallenge ? 'maps' : WATCH_TABS[Math.min(5, Math.floor((pointer.x + 0.30) / 0.1))]
+      else if (open && pointer.y > 0.38 && pointer.y < 0.48 && Math.abs(pointer.x) < 0.30) next = inChallenge ? 'maps' : tabs[Math.min(tabs.length - 1, Math.floor((pointer.x + 0.30) / tabWide))]
+      else if (open && tab === 'owner') { const row = ownerRows.findIndex((_, i) => Math.abs(pointer.y - ownerRow(i)) < 0.031 && Math.abs(pointer.x) < 0.265); if (row >= 0) next = `own-${row}` }
       else if (open && tab === 'maps' && pointer.y > 0.01 && pointer.y < 0.37 && Math.abs(pointer.x) < 0.27) next = `map-${Math.min(mapRows.length - 1, Math.floor((0.37 - pointer.y) / mapRow(mapRows.length)))}`
       else if (open && tab === 'inventory' && pointer.y > 0.165 && pointer.y < 0.378 && Math.abs(pointer.x) < 0.28) next = `slot-${Math.min(2, Math.floor((pointer.x + 0.28) / (0.56 / 3))) + (pointer.y < 0.27 ? 3 : 0)}`
       else if (open && tab === 'color' && pointer.y > 0.265 && pointer.y < 0.345 && Math.abs(pointer.x) < 0.25) next = 'slider'
@@ -2406,8 +2418,9 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
       uiClick()
       if (next === 'flashlight') flashlight.toggle()
       if (next === 'mic') onMicToggle()
-      if (next === 'color' || next === 'cosmetics' || next === 'shop' || next === 'coins' || next === 'inventory' || next === 'maps') { setChallengesOpen(false); setShopPage(0); setAtMonsters(false); onTab(next) }
+      if (next === 'color' || next === 'cosmetics' || next === 'shop' || next === 'coins' || next === 'inventory' || next === 'maps' || next === 'owner') { setChallengesOpen(false); setShopPage(0); setAtMonsters(false); onTab(next) }
       if (next.startsWith('level-') && rank.price) onLevel(next === 'level-0' ? 1 : rank.many)
+      if (next.startsWith('own-')) { const row = ownerRows[Number(next.slice(4))]; if (row && !row.dead) row.run() }
       if (next === 'monster') setAtMonsters(true)
       if (next === 'beasts-shut') setAtMonsters(false)
       const chosen = BEAST_IDS.find(id => next === `beast-${id}`); if (chosen) onBeast(chosen)
@@ -2432,8 +2445,8 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
       <mesh position={[0, 0.59, 0]}><planeGeometry args={[0.62, 0.09]} /><meshBasicMaterial color={micEnabled ? THEME.screen : THEME.screenDim} /></mesh>
       <Text position={[0, 0.59, 0.01]} fontSize={0.03} color={micEnabled ? THEME.ink : THEME.text} anchorX="center" anchorY="middle">{micEnabled ? watchReach.others ? `RADIO ON, ${watchReach.heard} OF ${watchReach.others} HEAR YOU` : 'RADIO ON' : 'RADIO OFF'}</Text>
       <mesh position={[0, 0.28, 0]}><planeGeometry args={[0.62, 0.52]} /><meshBasicMaterial ref={hologramMaterial} color={failedAction ? THEME.warnDim : THEME.glass} transparent opacity={0.68} depthWrite={false} /></mesh>
-      {(inChallenge ? (['maps'] as const) : WATCH_TABS).map((item, index) => <group key={item} position={[inChallenge ? 0 : (index - 2.5) * 0.1, 0.43, 0.012]}>
-        <mesh><planeGeometry args={[inChallenge ? 0.595 : 0.096, 0.075]} /><meshBasicMaterial color={tab === item ? THEME.screen : THEME.screenDim} /></mesh>
+      {(inChallenge ? (['maps'] as const) : tabs).map((item, index) => <group key={item} position={[inChallenge ? 0 : (index - (tabs.length - 1) / 2) * tabWide, 0.43, 0.012]}>
+        <mesh><planeGeometry args={[inChallenge ? 0.595 : tabWide - 0.004, 0.075]} /><meshBasicMaterial color={tab === item ? THEME.screen : THEME.screenDim} /></mesh>
         <Text raycast={() => {}} position={[0, 0, 0.003]} fontSize={inChallenge ? 0.017 : 0.0135} color={tab === item ? THEME.ink : THEME.text} anchorX="center" anchorY="middle">{item === 'coins' ? 'DNA' : item === 'cosmetics' ? 'WEAR' : item === 'inventory' ? 'BELT' : item === 'color' ? 'PAINT' : item === 'maps' ? 'MAPS' : item.toUpperCase()}</Text>
       </group>)}
       {tab === 'maps' ? <group>{mapRows.map((row, i) => {
@@ -2444,7 +2457,15 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
           <mesh position={[-0.258, 0, 0.002]}><planeGeometry args={[0.014, tall]} /><meshBasicMaterial color={row.enabled || row.active ? edge : '#2b3a3b'} /></mesh>
           <Text raycast={() => {}} position={[-0.232, 0, 0.005]} fontSize={0.027} color={row.active ? THEME.ink : row.warn ? '#ffd9d2' : row.enabled ? THEME.text : '#6f8280'} anchorX="left" anchorY="middle">{row.label}</Text>
         </group>
-      })}</group> : tab === 'inventory' ? <group>{personalBelt.items.map((item, i) => <group key={i} position={[(i % 3 - 1) * 0.185, i < 3 ? 0.325 : 0.215, 0.015]}><mesh><planeGeometry args={[0.17, 0.1]} /><meshBasicMaterial color={item ? '#1f5a66' : THEME.screenDim} /></mesh><Text raycast={() => {}} position={[0, 0, 0.005]} fontSize={0.017} maxWidth={0.16} textAlign="center" color={THEME.screen} anchorX="center" anchorY="middle">{`${i + 1} ${item ? itemLabel(item).replace(' knife', '').toUpperCase() : 'EMPTY'}`}</Text></group>)}</group> : tab === 'color' ? <group>
+      })}</group> : tab === 'owner' ? <group name="watch-owner">
+        {ownerRows.map(({ label, says, lit, dead }, i) => <group key={label} position={[0, ownerRow(i), 0.012]}>
+          <mesh><planeGeometry args={[0.53, 0.058]} /><meshBasicMaterial color={lit ? '#f2b92e' : dead ? THEME.glass : '#4a340a'} /></mesh>
+          <Text raycast={() => {}} position={[-0.24, 0, 0.004]} fontSize={0.027} color={lit ? THEME.ink : dead ? '#6f8280' : THEME.text} anchorX="left" anchorY="middle">{label}</Text>
+          <Text raycast={() => {}} position={[0.24, 0, 0.004]} fontSize={0.027} color={lit ? THEME.ink : dead ? '#6f8280' : THEME.text} anchorX="right" anchorY="middle">{says}</Text>
+        </group>)}
+        <Text position={[0, 0.168, 0.014]} fontSize={telling ? 0.034 : 0.0175} color={telling ? '#f2b92e' : THEME.text} anchorX="center" anchorY="middle">{telling && ownerKey ? spaced(ownerKey) : owning ? 'THERE IS ONLY ONE OF YOU' : 'JUST A PLAYER. EVERYTHING IS PUT AWAY'}</Text>
+        <Text position={[0, 0.13, 0.014]} fontSize={0.0135} maxWidth={0.54} textAlign="center" color={THEME.quiet} anchorX="center" anchorY="middle">{telling ? 'TYPE IT INTO THE MODERATOR KEYPAD ON ANYTHING ELSE. TELL NOBODY' : ' '}</Text>
+      </group> : tab === 'inventory' ? <group>{personalBelt.items.map((item, i) => <group key={i} position={[(i % 3 - 1) * 0.185, i < 3 ? 0.325 : 0.215, 0.015]}><mesh><planeGeometry args={[0.17, 0.1]} /><meshBasicMaterial color={item ? '#1f5a66' : THEME.screenDim} /></mesh><Text raycast={() => {}} position={[0, 0, 0.005]} fontSize={0.017} maxWidth={0.16} textAlign="center" color={THEME.screen} anchorX="center" anchorY="middle">{`${i + 1} ${item ? itemLabel(item).replace(' knife', '').toUpperCase() : 'EMPTY'}`}</Text></group>)}</group> : tab === 'color' ? <group>
         <Text position={[0, 0.375, 0.012]} fontSize={0.02} color={THEME.screen} anchorX="center" anchorY="middle">PAINT</Text>
         {Array.from({ length: 72 }, (_, i) => <mesh key={i} position={[-0.237 + i * (0.48 / 72), 0.31, 0.012]}><planeGeometry args={[0.007, 0.05]} /><meshBasicMaterial color={new Color().setHSL(i / 72, 1, 0.5)} /></mesh>)}
         <mesh position={[-0.24 + hue / 360 * 0.48, 0.31, 0.02]}><ringGeometry args={[0.026, 0.034, 16]} /><meshBasicMaterial color={THEME.text} /></mesh>
