@@ -4,7 +4,7 @@ import { HOLO_TERMINAL } from '@/lib/holoTerminal'
 import { KNIFE_DESK } from '@/lib/knives'
 import { KITTY_SIGN, kittySolid } from '@/lib/kitty'
 import { LOBBY_BOARD } from '@/lib/lobbyBoard'
-import { MOD_STAND, OWNER_STAND } from '@/lib/modStand'
+import { MOD_STAND } from '@/lib/modStand'
 import { DECK_STATUE, statueSolid } from '@/lib/statue'
 import { collideSolids, solidContact, solidFloor, type Solid } from '@/lib/solids'
 
@@ -29,8 +29,8 @@ export const shipSolids: Solid[] = [
   statueSolid(DECK_STATUE),
   // Multiplayer board
   { x: LOBBY_BOARD.x, z: LOBBY_BOARD.z, hx: LOBBY_BOARD.width / 2, hz: 0.06, yaw: LOBBY_BOARD.yaw, bottom: 0, top: LOBBY_BOARD.top, handsPass: true },
-  // The keypads on the top deck of the bus. Hands go to it, not off it.
-  ...[MOD_STAND, OWNER_STAND].map(s => ({ x: s.x, z: s.z, hx: s.width / 2, hz: 0.14, yaw: s.yaw, bottom: s.y, top: s.top, handsPass: true })),
+  // The keypad on the top deck of the bus. Hands go to it, not off it.
+  { x: MOD_STAND.x, z: MOD_STAND.z, hx: MOD_STAND.width / 2, hz: 0.14, yaw: MOD_STAND.yaw, bottom: MOD_STAND.y, top: MOD_STAND.top, handsPass: true },
 ]
 const CEILING = 7.8
 

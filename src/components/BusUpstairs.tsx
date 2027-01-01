@@ -36,7 +36,7 @@ function useDeck() {
   return useMemo(() => ({ at, now: () => { camera.getWorldPosition(at); return nearBus(at.x, at.z, 0.3) ? deckOf(at.y) : -1 } }), [at, camera])
 }
 
-/** The top deck: sofas, the Monsters, two keypads nobody mentions (components/ModCodeStand.tsx, OwnerStand.tsx) and a mirror that lies for fifteen seconds. */
+/** The top deck: sofas, the Monsters, a keypad nobody mentions (components/ModCodeStand.tsx) and a mirror that lies for fifteen seconds. */
 export function Upstairs({ controllers, fingerVisuals, them }: UpstairsProps) {
   const touchables = useMemo(() => new Set<Touchable>(), []), small = useRef<Group>(null), deck = useDeck()
   useFingertips(controllers, fingerVisuals, touchables)

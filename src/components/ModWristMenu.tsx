@@ -5,10 +5,11 @@ import type { Group } from 'three'
 import { Faint } from '@/lib/faint'
 import { firstPersonOnly } from '@/lib/filming'
 import { mod, type Power } from '@/lib/mod'
-import { owner, spaced } from '@/lib/owner'
+import { owner } from '@/lib/owner'
 import { FEEL } from '@/lib/tuning'
 import { THEME } from '@/lib/theme'
 import { Text } from './GameText'
+import { OwnerSwitches } from './OwnerSwitches'
 import { BoardButton, TouchContext, useFingertips, type Touchable } from './VRLobbyBoard'
 
 const ROWS: readonly { power: Power; name: string; how: string }[] = [
@@ -52,7 +53,7 @@ export function ModWristMenu({ controllers, fingerVisuals, hatOn, onHat, crownOn
 
 /** The same thing for anybody without a wrist. 8 opens it. */
 export function ModPanel({ hatOn, onHat, crownOn, onCrown }: HatProps) {
-  const now = useMod(), { yes, on: owning, key } = useOwner(), [asleep, setAsleep] = useState(false), [telling, setTelling] = useState(false)
+  const now = useMod(), { yes, on: owning } = useOwner(), [asleep, setAsleep] = useState(false)
   const wasAsleep = useRef(false)
   useEffect(() => { wasAsleep.current = asleep }, [asleep])
   useEffect(() => {
@@ -65,25 +66,12 @@ export function ModPanel({ hatOn, onHat, crownOn, onCrown }: HatProps) {
     window.addEventListener('keydown', pressed)
     return () => window.removeEventListener('keydown', pressed)
   }, [])
-  useEffect(() => { setTelling(false); if (owning) setAsleep(false) }, [owning, now.menu])
+  useEffect(() => { if (owning) setAsleep(false) }, [owning, now.menu])
   if (now.on ? !now.menu : !yes || !asleep) return null
   const shut = () => { if (now.on) mod.showMenu(false); else setAsleep(false) }
   return <section aria-label="Moderator" className="unit absolute left-5 top-28 z-20 max-h-[calc(100dvh-12rem)] w-60 overflow-y-auto p-3 sm:left-8 lg:left-10">
     <p className="flex items-end justify-between border-b border-[var(--screen)]/35 pb-2 leading-none"><span className="font-stencil text-xl text-[var(--screen)]" style={yes ? { color: GOLD } : undefined}>{yes ? 'Owner' : 'Moderator'}</span><button type="button" onClick={shut} className="text-sm text-[var(--quiet)] hover:text-[var(--text)]">8 closes this</button></p>
-    {yes && <div className="mt-3 grid gap-1.5 border-b border-[#f2b92e]/35 pb-3">
-      <button type="button" aria-pressed={owning} onClick={event => { owner.use(!owning); if (owning) setAsleep(true); else mod.showMenu(true); event.currentTarget.blur() }} className="key text-left" style={owning ? { background: GOLD, color: '#241501' } : undefined}>
-        <span className="flex justify-between text-sm font-medium"><span>Being the owner</span><span>{owning ? 'On' : 'Off'}</span></span>
-        <span className="block text-xs opacity-75">{owning ? 'Infinite DNA, every monster, and all of this' : 'Just a player. Everything is put away'}</span>
-      </button>
-      {owning && <button type="button" aria-pressed={crownOn} onClick={event => { onCrown(); event.currentTarget.blur() }} className="key text-left" style={crownOn ? { background: GOLD, color: '#241501' } : undefined}>
-        <span className="flex justify-between text-sm font-medium"><span>Owner&rsquo;s crown</span><span>{crownOn ? 'On' : 'Off'}</span></span>
-        <span className="block text-xs opacity-75">There is only one of these</span>
-      </button>}
-      <button type="button" onClick={event => { setTelling(!telling); event.currentTarget.blur() }} className="key text-left">
-        <span className="flex justify-between text-sm font-medium"><span>Owner key</span><span>{telling ? 'Hide' : 'Show'}</span></span>
-        <span className="block text-xs opacity-75">{telling && key ? <><b className="block select-all pointer-events-auto text-base tracking-wider">{spaced(key)}</b>Type it into the owner stand on anything else you play on. Tell nobody.</> : 'For playing on something else'}</span>
-      </button>
-    </div>}
+    {yes && <div className="mt-3 border-b border-[#f2b92e]/35 pb-3"><OwnerSwitches crownOn={crownOn} onCrown={onCrown} onSwitch={on => { if (on) mod.showMenu(true); else setAsleep(true) }} /></div>}
     {now.on && <div className="mt-3 grid gap-1.5">
       {[...ROWS.map(({ power, name, how }) => ({ name, how, lit: now[power], press: () => mod.toggle(power) })), { name: 'Moderator Hat', how: 'So they know who to ask', lit: hatOn, press: onHat }].map(({ name, how, lit, press }) => (
         <button key={name} type="button" aria-pressed={lit} onClick={event => { press(); event.currentTarget.blur() }} className="key text-left">

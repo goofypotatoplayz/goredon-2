@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 
 /**
- * Who got to the owner stand first. One chair, and the database will not have a second one in the room: it can only be number 1, and there is only one of those.
+ * Who the owner is. One chair, already taken, and the database will not have a second one in the room: it can only be number 1, and there is only one of those.
  * What is kept is what their key comes to, never the key.
  */
 export const owner = pgTable('owner', {

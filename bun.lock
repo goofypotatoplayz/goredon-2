@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "vite-react-app",
+      "name": "gore-don",
       "dependencies": {
         "@blinkdotnew/sdk": "3.0.0",
         "@dnd-kit/core": "^6.3.1",
