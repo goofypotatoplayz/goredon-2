@@ -9,10 +9,11 @@ import { withoutPatch } from '@/lib/bones'
 import { ELBOW_PIVOT, NECK_PIVOT, type Ragdoll } from '@/lib/ragdoll'
 import { TrickBelt } from './BusToys'
 import { CrackedHalo, GuardHelm, ShadowDemon } from './BusWear'
-import { beachShades, cracked, isBody, underGlass, visored, type Cosmetic, type GearId, type Outfit, type ShopAction } from '@/lib/cosmetics'
+import { beachShades, cracked, hooded, isBody, underGlass, visored, type Cosmetic, type GearId, type Outfit, type ShopAction } from '@/lib/cosmetics'
 import { BodyCosmetic, JacketSleeve, NewHat } from './Wardrobe'
 import { CardboardSign } from './StreetWear'
-import { Glove, Helmet, Skin, Sleeve, Sunglasses } from './Outfits'
+import { Glove, Helmet, isSleeved, Skin, Sleeve, Sunglasses } from './Outfits'
+import { DragonBreath, DragonHood, RainHood } from './SkyWear'
 import { SleeveNapkin, WaiterSleeve } from './WaitersSuit'
 import { TippleBelt } from './PoisonBottle'
 import { BuddyShow } from './Buddy'
@@ -30,7 +31,7 @@ import { PaintedFace } from './PaintedFace'
 import { Stump } from './Gore'
 import { BrickHead, ToyCrown } from './ToyBoxWear'
 import { LiveEyes, type Bulge, type Missing } from './LiveEyes'
-import { isBlinking, type FaceFrames } from '@/lib/facePaint'
+import { isBlinking, type FaceLook } from '@/lib/facePaint'
 import type { Mesh } from 'three'
 import faceQuiet from '../assets/face-quiet.png'
 import faceSpeaking from '../assets/face-original-talking.png'
@@ -40,11 +41,11 @@ import faceShocked from '../assets/face-shocked.png'
 
 export type { Cosmetic, Outfit, ShopAction }
 
-/** The face they came with, or the one they painted over it */
-export function FaceDrawing({ paint, ...face }: { speaking: number; radius: number; followPlayer?: boolean; surprised?: boolean; paint?: FaceFrames | null; bulge?: Bulge; /** Eyes that have been pulled out, their left one first */ missing?: Missing; /** Only the side of it that was not ripped off */ half?: boolean }) {
-  return paint ? <PaintedFace frames={paint} speaking={face.speaking} radius={face.radius} followPlayer={face.followPlayer} missing={face.missing} bulge={face.bulge} half={face.half} /> : <PlainFace {...face} />
+/** Whatever face they have, or the plain one, for anybody who was never given any other */
+export function FaceDrawing({ paint, ...face }: { speaking: number; radius: number; surprised?: boolean; paint?: FaceLook | null; bulge?: Bulge; /** Eyes that have been pulled out, their left one first */ missing?: Missing; /** Only the side of it that was not ripped off */ half?: boolean; /** Gone off to paint their face, and left this behind */ blacked?: boolean }) {
+  return paint ? <PaintedFace look={paint} speaking={face.speaking} radius={face.radius} missing={face.missing} bulge={face.bulge} half={face.half} blacked={face.blacked} /> : <PlainFace {...face} />
 }
-function PlainFace({ speaking, radius, followPlayer = false, surprised = false, missing, bulge, half = false }: { bulge?: Bulge; speaking: number; radius: number; followPlayer?: boolean; surprised?: boolean; missing?: Missing; half?: boolean }) {
+function PlainFace({ speaking, radius, surprised = false, missing, bulge, half = false, blacked }: { blacked?: boolean; bulge?: Bulge; speaking: number; radius: number; surprised?: boolean; missing?: Missing; half?: boolean }) {
   const source = useTexture([faceQuiet, faceSpeaking, faceLoud, faceBlink, faceShocked])
   const face = useRef<Mesh>(null)
   const blinkFace = useRef<Mesh>(null)
@@ -79,11 +80,11 @@ function PlainFace({ speaking, radius, followPlayer = false, surprised = false, 
       <circleGeometry args={[radius * 0.19, 32]} /><meshBasicMaterial color="#090909" />
       <mesh position={[0, -radius * 0.075, 0.002]} scale={[1, 0.45, 1]}><circleGeometry args={[radius * 0.09, 24]} /><meshBasicMaterial color="#cc6876" /></mesh>
     </mesh>
-    <LiveEyes radius={radius} followPlayer={followPlayer} hidden={surprised} missing={missing} bulge={bulge} />
+    <LiveEyes radius={radius} blacked={blacked} hidden={surprised} missing={missing} bulge={bulge} />
   </group>
 }
 
-export function HeadCosmetic({ item, paint, speaking }: { item: Cosmetic; /** For the one hat that has a face on it: whichever theirs is, and how loud they are being */ paint?: FaceFrames | null; speaking?: number }) {
+export function HeadCosmetic({ item, paint, speaking }: { item: Cosmetic; /** For the one hat that has a face on it: whichever theirs is, and how loud they are being */ paint?: FaceLook | null; speaking?: number }) {
   if (item === 'none' || item === 'plushie') return null
   if (item === 'brickhead') return <Suspense fallback={null}><BrickHead paint={paint} speaking={speaking} /></Suspense>
   if (item === 'toycrown') return <ToyCrown />
@@ -127,7 +128,7 @@ const SERVING = [-1.42, 0, -0.75] as const, HANGING = [0, 0, 0] as const
 /** From the size of a player to the size of this one, which is stockier the further down it goes */
 const BONES = { head: 0.48 / 0.26, trunk: [1.5, 2.2, 1.4], arm: [1.85, 1.75, 1.85], fore: [1.8, 1.32, 1.8] } as const
 
-export function MiniAvatar({ color, speaking, equipped = 'none', outfit = 'none', plushie = false, damage = 0, ragdoll = false, limp, seated = false, waving, neonGlow = 0, gear, paint }: { gear?: readonly GearId[]; paint?: FaceFrames | null; color: string; speaking: number; equipped?: Cosmetic; outfit?: Outfit; plushie?: boolean; damage?: number; ragdoll?: boolean; /** Takes over the head and arms while it hangs from a hand */ limp?: Ragdoll; /** Leans back with hands resting forward, looking around */ seated?: boolean; /** Raises the right arm to wave while true */ waving?: RefObject<boolean>; neonGlow?: number }) {
+export function MiniAvatar({ color, speaking, equipped = 'none', outfit = 'none', plushie = false, damage = 0, ragdoll = false, limp, seated = false, waving, neonGlow = 0, gear, paint }: { gear?: readonly GearId[]; paint?: FaceLook | null; color: string; speaking: number; equipped?: Cosmetic; outfit?: Outfit; plushie?: boolean; damage?: number; ragdoll?: boolean; /** Takes over the head and arms while it hangs from a hand */ limp?: Ragdoll; /** Leans back with hands resting forward, looking around */ seated?: boolean; /** Raises the right arm to wave while true */ waving?: RefObject<boolean>; neonGlow?: number }) {
   const arms = useRef<Array<Group | null>>([null, null])
   const forearms = useRef<Array<Group | null>>([null, null])
   const head = useRef<Group>(null)
@@ -181,8 +182,9 @@ export function MiniAvatar({ color, speaking, equipped = 'none', outfit = 'none'
     {/* Small on their shoulders */}
     <group ref={head} position={[0, NECK_PIVOT, 0]} scale={HEAD_SCALE}><group position={[0, -NECK_PIVOT, 0]}>
     {bare || survivor ? <group position={[0, 1.95, 0]} scale={BONES.head}>{bare ? <><Skull speaking={() => says.current} /><SkullEyes /></> : <TornHead color={color} glow={glow} speaking={() => says.current} />}</group> : <mesh position={[0, 1.95, 0]} castShadow><sphereGeometry args={[0.48, 32, 24]} /><Skin outfit={outfit} color={color} glow={glow} metalness={0.18} roughness={0.5} /></mesh>}
-    {!bare && equipped !== 'coilmask' && !visored(outfit, equipped) && <group position={[0, 1.95, 0]}><FaceDrawing speaking={speaking} radius={0.484} followPlayer={seated} paint={paint} half={survivor} missing={survivor ? HALF_BLIND : undefined} /></group>}
-    <group position={[0, 2.41, 0]}><HeadCosmetic item={equipped} paint={paint} speaking={speaking} />{outfit === 'astronaut' && underGlass(equipped) && <Helmet />}{visored(outfit, equipped) && <GuardHelm />}{cracked(outfit, equipped) && <CrackedHalo />}{beachShades(outfit, equipped) && <Sunglasses />}</group>
+    {!bare && equipped !== 'coilmask' && !visored(outfit, equipped) && <group position={[0, 1.95, 0]}><FaceDrawing speaking={speaking} radius={0.484} paint={paint} half={survivor} missing={survivor ? HALF_BLIND : undefined} /></group>}
+    <group position={[0, 2.41, 0]}><HeadCosmetic item={equipped} paint={paint} speaking={speaking} />{outfit === 'astronaut' && underGlass(equipped) && <Helmet />}{visored(outfit, equipped) && <GuardHelm />}{hooded(outfit, equipped) === 'raincoat' && <RainHood />}{hooded(outfit, equipped) === 'dragonoutfit' && <DragonHood />}{cracked(outfit, equipped) && <CrackedHalo />}{beachShades(outfit, equipped) && <Sunglasses />}</group>
+    {outfit === 'dragonoutfit' && <group position={[0, 1.79, 0.47]}><DragonBreath loud={() => says.current} size={1.7} /></group>}
     {damage > 2 && <mesh position={[0.24, 1.94, 0.41]} rotation={[0, 0, -0.7]}><boxGeometry args={[0.3, 0.035, 0.02]} /><meshStandardMaterial color="#394240" metalness={0.7} /></mesh>}
     </group></group>
     {/* Off one shoulder and on to the other, in case they have both */}
@@ -196,14 +198,14 @@ export function MiniAvatar({ color, speaking, equipped = 'none', outfit = 'none'
     {gear?.includes('poisonbottle') && <group position={[0, 0.43, 0]} rotation={[0, Math.PI, 0]}><TippleBelt r={0.4} deep={0.82} scale={1.7} bottle={always} cup={always} /></group>}
     {!!gear?.length && <group position={[0, 0.5, -0.02]} rotation={[0, Math.PI, 0]} scale={1.5}><OnBack gear={gear} /></group>}
     {!bare && <><mesh position={[0, 0.28, 0]} scale={[0.46, 0.13, 0.34]}><sphereGeometry args={[1, 24, 16]} /><meshStandardMaterial color="#2b3434" metalness={0.7} roughness={0.5} /></mesh>
-    {outfit !== 'vest' && outfit !== 'jacket' && outfit !== 'hawaiian' && outfit !== 'astronaut' && outfit !== 'boxarmor' && outfit !== 'waitersuit' && outfit !== 'royalguard' && <Text position={[0, 0.82, 0.425]} fontSize={0.082} letterSpacing={0.06} color="#465551" anchorX="center" anchorY="middle">GORE-DON</Text>}
+    {outfit !== 'vest' && outfit !== 'jacket' && outfit !== 'hawaiian' && outfit !== 'astronaut' && outfit !== 'boxarmor' && outfit !== 'waitersuit' && outfit !== 'royalguard' && outfit !== 'raincoat' && outfit !== 'dragonoutfit' && outfit !== 'rot' && <Text position={[0, 0.82, 0.425]} fontSize={0.082} letterSpacing={0.06} color="#465551" anchorX="center" anchorY="middle">GORE-DON</Text>}
     {damage > 0 && <group position={[0, 0.76, 0.43]}><mesh rotation={[0, 0, -0.3]}><boxGeometry args={[0.3, 0.2, 0.035]} /><meshStandardMaterial color="#29312f" metalness={0.8} /></mesh>{[-1, 0, 1].map((wire, index) => <mesh key={wire} position={[wire * 0.065, 0, 0.024]} rotation={[0, 0, wire * 0.45]}><cylinderGeometry args={[0.012, 0.012, 0.25, 8]} /><meshStandardMaterial color={index === 1 ? '#d98842' : '#98c6bd'} metalness={0.7} /></mesh>)}</group>}
     {Array.from({ length: 12 }, (_, index) => <mesh key={index} position={[-0.19 + (index * 0.071 % 0.38), 0.77 + ((index * 0.037) % 0.11), 0.43]} rotation={[0, 0, index % 2 ? 0.15 : -0.25]}><planeGeometry args={[0.025 + (index % 3) * 0.01, 0.004]} /><meshBasicMaterial color={color} /></mesh>)}</>}
     {([-1, 1] as const).map((side, index) => { const bony = bare || survivor && side < 0; return <group ref={element => { arms.current[index] = element }} key={side} position={[side * 0.5, 1.04, 0]} rotation={[0, 0, side * 0.06]}>
       {bony ? <group position={[side * 0.02, -0.25, 0]} rotation={[Math.PI, 0, 0]} scale={BONES.arm}><Bone of="upper" fresh={survivor} /></group> : <><mesh rotation={[0, 0, Math.PI / 2]}><sphereGeometry args={[0.15, 18, 14]} /><meshStandardMaterial color="#687471" metalness={0.8} roughness={0.35} /></mesh>
       <mesh position={[side * 0.035, -0.25, 0]}><capsuleGeometry args={[0.13, 0.34, 8, 18]} /><Skin outfit={outfit} color={color} glow={glow} metalness={0.4} roughness={0.48} /></mesh>{survivor && <LimbScratches top={0.131} bottom={0.131} height={0.36} wrap={3} facing={0.5} place={[side * 0.035, -0.25, 0]} />}</>}
       {bony && !bare && <group position={[0, 0.02, 0]} rotation={[Math.PI, 0, 0]}><Suspense fallback={null}><Stump radius={0.155} skinColor={color} bone={0.5} /></Suspense></group>}
-      {outfit === 'jacket' && <JacketSleeve side={side} />}{(outfit === 'hawaiian' || outfit === 'astronaut') && <Sleeve outfit={outfit} side={side} />}{outfit === 'waitersuit' && <group position={[side * 0.03, 0, 0]}><WaiterSleeve part="upper" long={0.53} /></group>}
+      {outfit === 'jacket' && <JacketSleeve side={side} />}{isSleeved(outfit) && <Sleeve outfit={outfit} side={side} />}{outfit === 'waitersuit' && <group position={[side * 0.03, 0, 0]}><WaiterSleeve part="upper" long={0.53} /></group>}
       <group ref={element => { forearms.current[index] = element }} position={[side * 0.035, ELBOW_PIVOT, 0]} rotation={side > 0 && outfit === 'waitersuit' && !ragdoll ? SERVING : HANGING}>{outfit === 'waitersuit' && <><WaiterSleeve part="fore" long={0.3} r={0.135} />{side > 0 && !ragdoll && <SleeveNapkin />}</>}<group position={[side * -0.035, -ELBOW_PIVOT, 0]}>
       {bony ? <group position={[side * 0.035, -0.7, 0]} rotation={[Math.PI, 0, 0]} scale={BONES.fore}><Bone of="fore" fresh={survivor} /></group> : <><mesh position={[side * 0.035, -0.53, 0]}><sphereGeometry args={[0.105, 16, 12]} /><meshStandardMaterial color="#53605e" metalness={0.8} roughness={0.35} /></mesh>
       <mesh position={[side * 0.04, -0.69, 0]}><capsuleGeometry args={[0.11, 0.2, 6, 16]} /><Skin outfit={outfit} color={color} glow={glow} metalness={0.4} roughness={0.5} /></mesh></>}
@@ -217,6 +219,6 @@ export function MiniAvatar({ color, speaking, equipped = 'none', outfit = 'none'
   </group>
 }
 
-export function AvatarShowcase({ color, speaking, equipped, outfit, plushie = false, neonGlow = 0, gear, paint }: { color: string; speaking: number; equipped: Cosmetic; outfit: Outfit; plushie?: boolean; neonGlow?: number; gear?: readonly GearId[]; paint?: FaceFrames | null }) {
+export function AvatarShowcase({ color, speaking, equipped, outfit, plushie = false, neonGlow = 0, gear, paint }: { color: string; speaking: number; equipped: Cosmetic; outfit: Outfit; plushie?: boolean; neonGlow?: number; gear?: readonly GearId[]; paint?: FaceLook | null }) {
   return <Float speed={1.3} rotationIntensity={0.08} floatIntensity={0.16} position={[0, 0.3, -3.2]}><group position={[0, -0.35, 0]} scale={1.25}><MiniAvatar color={color} speaking={speaking} equipped={equipped} outfit={outfit} plushie={plushie} neonGlow={neonGlow} gear={gear} paint={paint} /></group></Float>
 }

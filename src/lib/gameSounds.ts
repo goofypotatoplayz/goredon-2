@@ -1274,6 +1274,8 @@ export const playFallSound = (volume = 1) => play(volume, ctx => { hiss(ctx, { l
 export const playPuffSound = (volume = 1) => play(volume, ctx => { hiss(ctx, { length: 0.22, from: 420, to: 150, volume: 0.7 * volume, q: 0.5, attack: 0.02 }); hiss(ctx, { at: 0.03, length: 0.3, from: 1100, to: 380, volume: 0.16 * volume, q: 0.4, attack: 0.06 }) })
 /** One beat of a big canvas wing, or cloth of any sort with a lot of wind in it */
 export const playCanvasSound = (volume = 1) => play(volume, ctx => { hiss(ctx, { length: 0.26, from: 340, to: 130, volume: 0.9 * volume, q: 0.8, attack: 0.03 }); hiss(ctx, { at: 0.05, length: 0.1, from: 1500, to: 600, volume: 0.24 * volume, attack: 0.006, rasp: 34 }) })
+/** A jet with the wick turned up. Short, and it runs into the next one. */
+export const playJetSound = (volume = 1) => play(volume, ctx => { hiss(ctx, { length: 0.42, from: 190, to: 130, volume: 0.9 * volume, q: 0.6, attack: 0.07, rasp: 46 }); hiss(ctx, { length: 0.4, from: 1900, to: 1400, volume: 0.17 * volume, q: 0.7, attack: 0.08 }); voice(ctx, { length: 0.4, from: 74, to: 68, volume: 0.16 * volume, attack: 0.08 }) })
 /** A crow, if somebody had made one out of a tin and a door */
 export const playTinCawSound = (volume = 1) => play(volume, ctx => { for (const at of [0, 0.16]) { voice(ctx, { at, length: 0.13, from: 520 + Math.random() * 90, to: 330, volume: 0.35 * volume, rasp: 62, attack: 0.012 }); hiss(ctx, { at, length: 0.1, from: 1900, to: 1100, volume: 0.3 * volume, rasp: 62, attack: 0.008 }) } })
 /** Shell, and whatever was holding it up from the inside */

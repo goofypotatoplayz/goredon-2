@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { softEdge } from '../src/lib/audioOutput'
-import { ease, groanLevel, seam, setOutdoors } from '../src/lib/gameMusic'
+import { ease, groanLevel, seam } from '../src/lib/gameMusic'
+import { isAired } from '../src/lib/airs'
 import { leadIn } from '../src/lib/samples'
 import { stretchCrack } from '../src/lib/shipGroan'
 import { MACHINES } from '../src/lib/soundscape'
@@ -82,11 +83,12 @@ describe('nothing clicks or clips', () => {
     const wave = new Float32Array(1000); wave[400] = 0.01; wave[600] = -0.8
     expect(leadIn([wave], 1000)).toEqual({ start: 598, peak: expect.closeTo(0.8, 3) })
   })
-  test('nothing groans in the waiting room, and it all comes back inside', () => {
-    const inside = groanLevel(); expect(inside).toBeGreaterThan(0)
-    setOutdoors(true); expect(groanLevel()).toBe(0)
-    setOutdoors(false); expect(groanLevel()).toBe(inside)
-    expect(MACHINES.shop.map(s => s.bed)).toEqual(['surf']); expect(MACHINES.silo.some(s => s.bed === 'wind')).toBe(true)
+  test('only the cargo ship and the surf shack make a noise of their own, and the Clouds have a recording', () => {
+    expect(groanLevel()).toBeGreaterThan(0); expect(MACHINES.shop?.map(s => s.bed)).toEqual(['surf']); expect(MACHINES.cargo?.some(s => s.bed === 'engine')).toBe(true)
+    // The hoover in Colossal is not the room. It is coming.
+    expect(Object.keys(MACHINES).sort()).toEqual(['cargo', 'colossal', 'shop'])
+    for (const level of ['cargo', 'shop', 'clouds'] as const) expect(isAired(level)).toBe(true)
+    for (const level of ['ship', 'mall', 'silo', 'arcade', 'liner', 'park', 'warzone', 'laboratory', 'sandbox', 'challenge', 'stripmall', 'wildwest', 'manor', 'colossal', 'lastcall'] as const) expect(isAired(level)).toBe(false)
   })
   test('the ship groans round and round without a seam', async () => {
     const random = dice(5), crack = Float32Array.from({ length: 8000 }, (_, i) => (random() * 2 - 1) * Math.exp(-i / 3000)), sides = await stretchCrack([crack], 8000, 8000, 12, random)

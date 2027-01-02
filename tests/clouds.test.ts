@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { Quaternion, Vector3 } from 'three'
 import { overShaft, SHAFT, cargoFloor, ceilingAt } from '../src/lib/cargoLayout'
-import { CEILING, CHESTS, CLOUD_SPAWNS, cloudFloor, COUNTER_AT, Course, FALLS, HATCH_AT, HOOPS, HOOP_TIME, ISLES, isle, pegAt, RACK_AT, RESET_AT } from '../src/lib/clouds'
+import { CEILING, CHEST_ISLES, CHESTS, CLOUD_SPAWNS, cloudContact, cloudFloor, collideClouds, COUNTER_AT, Course, FALLS, HATCH_AT, HOOPS, HOOP_TIME, ISLES, isle, otherIsle, pegAt, placeChest, RACK_AT, RESET_AT } from '../src/lib/clouds'
 import { GLIDE, Glider, holdOf } from '../src/lib/cloudWings'
-import { Flock, CROW } from '../src/lib/skyFlock'
+import { puffSeed, puffsOf } from '../src/lib/cloudPuffs'
+import { dust, dusted } from '../src/lib/cloudDust'
+import { Guard, GUARD } from '../src/lib/skyGuards'
+import { fallAt, jawsAt, MEAL, mealAt, mealPose, newMealPose, swallowed } from '../src/lib/skyMeal'
+import { ALL_CRATES, CRATES, footAt, forceAt, fromHouse, HOUSE, HOUSES, TWIST, Twister } from '../src/lib/skyTwister'
+import { cloudGoing } from '../src/lib/cloudPlay'
 import { ALL_GEMS, backUnder, BOLTS, GEMS, gemAt, looseAt, newPose, poseAt, STORM, Storm, tiredAt } from '../src/lib/skyDragon'
 import { readSkyNews } from '../src/lib/skyNews'
 
@@ -34,6 +39,7 @@ describe('wings', () => {
   test('level, it comes down a good deal slower than it goes along', () => { const { at } = fly(0, 0, 6); expect(at.y).toBeLessThan(0); expect(Math.hypot(at.x, at.z) / -at.y).toBeGreaterThan(4) })
   test('one hand down goes round, that way', () => { expect(fly(0, 0.8, 2).at.x).toBeGreaterThan(2); expect(fly(0, -0.8, 2).at.x).toBeLessThan(-2) })
   test('nobody can hold it up for ever', () => { expect(fly(1, 0, 25).at.y).toBeLessThan(12) })
+  test('with the jets lit it goes up and stays up', () => { const g = new Glider(), v = new Vector3(0, 0, -GLIDE.cruise), at = new Vector3(); g.start(v, 0); for (let t = 0; t < 6; t += 1 / 72) { g.step(1 / 72, v, { pitch: 0.7, bank: 0, look: 0 }, 0, true); at.addScaledVector(v, 1 / 72) } expect(at.y).toBeGreaterThan(25); expect(g.speed).toBeGreaterThan(GLIDE.cruise) })
   test('hands are read off the backs of them', () => {
     const out = { pitch: 0, bank: 0, look: 0 }, down = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.6), flat = new Quaternion(), l = new Vector3(-0.5, 1, 0), r = new Vector3(0.5, 1, 0)
     expect(holdOf(l, down, r, down, 0, out).pitch).toBeLessThan(-0.3); expect(holdOf(l, down.clone().invert(), r, down.clone().invert(), 0, out).pitch).toBeGreaterThan(0.3); expect(holdOf(l, flat, r, flat, 0, out)).toEqual({ pitch: 0, bank: 0, look: 0 })
@@ -42,7 +48,7 @@ describe('wings', () => {
 })
 
 describe('what comes up out of the storm', () => {
-  test('every ten to twenty five minutes', () => { for (const v of [0, 0.5, 1]) { const s = new Storm(0, () => v); expect(s.next).toBeGreaterThanOrEqual(10 * 60_000); expect(s.next).toBeLessThanOrEqual(25 * 60_000) } expect(STORM.fight).toBe(50); expect(STORM.dna).toBe(400) })
+  test('every three to seven minutes', () => { for (const v of [0, 0.5, 1]) { const s = new Storm(0, () => v); expect(s.next).toBeGreaterThanOrEqual(3 * 60_000); expect(s.next).toBeLessThanOrEqual(7 * 60_000) } expect(STORM.fight).toBe(50); expect(STORM.dna).toBe(400) })
   test('it throws, and then it is worn out, three times over', () => {
     const s = new Storm(0, () => 0.5), said: string[] = []; s.begin(0, 9); for (let t = 0; t < 70_000; t += 50) { s.place(t); const n = s.step(t); if (n) said.push(n) }
     expect(said).toEqual(['gathers', 'wakes', 'tires', 'warns', 'wakes', 'tires', 'warns', 'wakes', 'tires', 'warns', 'flees', 'over']); expect(s.on).toBe(false)
@@ -59,15 +65,74 @@ describe('what comes up out of the storm', () => {
   })
 })
 
-describe('the crows', () => {
-  test('wake up when somebody comes near, go for them, and the last one down opens it', () => {
-    const f = new Flock(CHESTS.find(c => c.lock === 'birds')!.id), who = [{ id: 'me', at: new Vector3(f.spot.x, f.spot.y + 1, f.spot.z) }]; let pecked = 0
-    for (let t = 0; t < 30; t += 1 / 60) f.step(1 / 60, who, true, () => { pecked++ }); expect(f.awake).toBe(true); expect(pecked).toBeGreaterThan(0)
-    const end = f.crows.map((_, i) => f.hit(i, CROW.hits, new Vector3(1, 0, 0))); expect(end.at(-1)).toBe(true); expect(end.slice(0, -1).some(Boolean)).toBe(false); expect(f.open).toBe(true)
+describe('every bit of every cloud is solid', () => {
+  test('a hand put on any ball of it that sticks out touches something', () => {
+    let missed = 0, tried = 0
+    ISLES.forEach((i, n) => { const all = puffsOf(i, puffSeed(n)); for (const p of all) for (const a of [0, 1.5, 3, 4.5]) { const x = i.x + p.x + Math.sin(a) * p.r * 0.9, z = i.z + p.z + Math.cos(a) * p.r * 0.9, at = new Vector3(x, i.top + p.y, z); tried++; if (!cloudContact(at)) missed++ } })
+    expect(tried).toBeGreaterThan(400); expect(missed / tried).toBeLessThan(0.05)
+  })
+  test('nobody walks through the side of one, or up through the bottom of it', () => {
+    const i = isle('lee'), deep = puffsOf(i, puffSeed(ISLES.indexOf(i))).filter(p => p.y < -1.5).sort((a, b) => b.r - a.r)[0], at = new Vector3(i.x + deep.x + 14, i.top + deep.y - 0.5, i.z + deep.z), v = new Vector3(-5, 0, 0), was = new Vector3()
+    for (let t = 0; t < 4; t += 1 / 60) { was.copy(at); at.addScaledVector(v, 1 / 60); collideClouds(at, was, v, 1); v.x = -5 } expect(at.x - i.x - deep.x).toBeGreaterThan(deep.r * 0.5)
+    const home = isle('home'); at.set(0, home.top - 12, 0); for (let t = 0; t < 4; t += 1 / 60) { was.copy(at); v.set(0, 6, 0); at.addScaledVector(v, 1 / 60); collideClouds(at, was, v, 1) } expect(at.y).toBeLessThan(home.top - 1)
+  })
+  test('coming down on one stops there, and nothing throws anybody back up', () => {
+    for (const i of ISLES) { const at = new Vector3(i.x, i.top + 5, i.z), v = new Vector3(), was = new Vector3(); let top = -Infinity, down = false; for (let t = 0; t < 5; t += 1 / 60) { was.copy(at); v.y -= 9.81 / 60; at.addScaledVector(v, 1 / 60); const floor = collideClouds(at, was, v, 1); if (at.y <= floor) { at.y = floor; if (v.y < 0) v.y = 0; down = true } if (down) top = Math.max(top, v.y) } expect(down).toBe(true); expect(top).toBeLessThanOrEqual(0); expect(Math.abs(at.y - i.top)).toBeLessThan(0.7) }
+  })
+})
+
+describe('the chests', () => {
+  test('turn up somewhere else, in the same place for everybody, and there is always something to stand on to get at one', () => {
+    const where = new Set<string>(), roll = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(77)
+    for (let go = 0; go < 60; go++) for (const c of CHESTS) {
+      const at = otherIsle(roll), seed = 1 + Math.floor(roll() * 9999); expect(CHESTS.some(o => o.isle === at)).toBe(false); placeChest(c.id, at, seed); const first = [c.x, c.y, c.z, c.yaw, c.dna]; placeChest(c.id, at, seed); expect([c.x, c.y, c.z, c.yaw, c.dna]).toEqual(first)
+      where.add(CHEST_ISLES[at]); expect(c.dna).toBeGreaterThanOrEqual(100); expect(on(c.x, c.z, c.y + 0.9) - c.y).toBeCloseTo(0.62, 1); expect(cloudFloor(new Vector3(c.x + Math.sin(c.yaw) * 1.1, c.y + 0.5, c.z + Math.cos(c.yaw) * 1.1))).toBeGreaterThan(c.y - 1.5)
+    }
+    expect(where.size).toBe(CHEST_ISLES.length)
+  })
+  test('something off the cargo ship is stood over it, comes for anybody near, never leaves its cloud, and opens it when it is done for', () => {
+    const kinds = new Set<string>(); for (let seed = 1; seed < 60; seed++) { placeChest('anvil', 0, seed); const g = new Guard('anvil'); kinds.add(g.pick()) } expect(kinds.size).toBe(4)
+    const g = new Guard('anvil'), i = isle(CHEST_ISLES[0]), me = [{ id: 'me', at: new Vector3(g.spot.x + 3, g.spot.y + 1.5, g.spot.z) }]; let hit = 0
+    for (let t = 0; t < 30; t += 1 / 60) { g.step(1 / 60, me, true, (who, way) => { expect(who).toBe('me'); expect(way.length()).toBeCloseTo(1, 3); hit++ }); expect(Math.hypot(g.at.x - i.x, g.at.z - i.z)).toBeLessThan(13); expect(g.at.y).toBeGreaterThan(i.top - 1) }
+    expect(g.awake).toBe(true); expect(hit).toBeGreaterThan(2); for (let n = 1; n < GUARD.hits; n++) expect(g.hit(1, new Vector3(1, 0, 0))).toBe(false); expect(g.hit(1, new Vector3(1, 0, 0))).toBe(true); expect(g.open).toBe(true)
+  })
+})
+
+describe('falling in', () => {
+  test('it comes up under whoever it is, has them where they were, and takes them back down with it', () => {
+    for (const a of [0, 1, 2.5, 4]) {
+      const m = mealAt(new Vector3(Math.sin(a) * 30, -20, Math.cos(a) * 30)), jaw = new Vector3(), them = new Vector3(), pose = newMealPose(); expect(jawsAt(m, MEAL.snaps, jaw).distanceTo(fallAt(m, MEAL.snaps, them))).toBeLessThan(0.01)
+      expect(jawsAt(m, MEAL.bursts - 0.5, jaw).y).toBeLessThan(-30); expect(jawsAt(m, MEAL.top, jaw).y).toBeGreaterThan(-10); expect(jawsAt(m, MEAL.dives, jaw).y).toBeLessThan(-30); expect(swallowed(MEAL.snaps)).toBe(false); expect(swallowed(MEAL.dives)).toBe(true)
+      for (let t = MEAL.bursts; t < MEAL.gone; t += 0.05) { mealPose(m, t, pose); expect(Number.isFinite(pose.at.lengthSq())).toBe(true); expect(pose.at.y).toBeLessThan(0) }
+    }
+  })
+})
+
+describe('the big wind', () => {
+  test('about every five minutes, in from one side and out at the other, and close to the first cloud on the way', () => {
+    for (const k of [0, 1]) { const t = new Twister(0, () => k); expect(Math.abs(t.gap() / 60_000 - 5)).toBeLessThanOrEqual(0.5) }
+    for (const seed of [1, 77, 4242]) { const at = new Vector3(); let near = Infinity; for (let t = 0; t < TWIST.lasts; t++) { footAt(seed, t, at); near = Math.min(near, Math.hypot(at.x, at.z)) } expect(near).toBeLessThan(33); expect(Math.hypot(footAt(seed, 0, at).x, at.z)).toBeGreaterThan(100) } expect(forceAt(0)).toBe(0); expect(forceAt(TWIST.lasts / 2)).toBe(1)
+  })
+  const ride = (seed: number, off: number, long = 25) => { const w = new Twister(0); w.begin(0, seed); const at = new Vector3(), v = new Vector3(), into = new Vector3(), by = new Vector3(), said: string[] = []; let now = 40_000; w.place(now); at.copy(w.foot).setY(2); at.x += off; for (let n = 0; n < 60 * long; n++) { now += 1000 / 60; w.place(now); if (w.carry(at, by)) at.add(by); const what = w.blow(1 / 60, at, v, now, into); if (what === 'house') at.copy(into); if (what && said.at(-1) !== what) said.push(what); if (what === 'throws') break; if (w.inside < 0) at.addScaledVector(v, 1 / 60) } return { w, at, v, said, now } }
+  test('pulls anybody in who is near enough, puts them in a house on the way round, and throws the rest of them', () => {
+    const { said, w, at, now } = ride(9, 24); expect(said.slice(0, 2)).toEqual(['pulls', 'has']); expect(said).toContain('house'); expect(w.inside).toBeGreaterThanOrEqual(0)
+    // Perfectly calm in there, and the floor stays where it is
+    const h = w.houses[w.inside]; expect(Math.hypot(at.x - h.at.x, at.z - h.at.z)).toBeLessThan(Math.hypot(HOUSE.hx, HOUSE.hz)); expect(w.floor(at, at.y)).toBeCloseTo(h.at.y, 4)
+    // Out of the front door, and it has them again, and then it has finished with them
+    const out = fromHouse(h, 0, 0, HOUSE.hz + 1, new Vector3()), v = new Vector3(), into = new Vector3(), by = new Vector3(); w.carry(out, by); expect(w.inside).toBe(-1); let what: string | null = null, t = now, went = 0; for (let n = 0; n < 60 * 14 && what !== 'throws'; n++) { t += 1000 / 60; w.place(t); if (w.carry(out, by)) { const door = fromHouse(w.houses[w.inside], 0, 0, HOUSE.hz + 1, new Vector3()); out.copy(door); w.carry(out, by); continue } what = w.blow(1 / 60, out, v, t, into); if (what === 'house') out.copy(into); else out.addScaledVector(v, 1 / 60); went = n }
+    expect(what).toBe('throws'); expect(went).toBeGreaterThan(30); expect(v.length()).toBeGreaterThan(14); cloudGoing.swept = false
+  })
+  test('nobody out past the edge of it feels a thing', () => { expect(ride(9, TWIST.pulls + 30, 2).said).toEqual([]) })
+  test('every crate is worth something, once', () => { const w = new Twister(0); w.begin(0, 5); for (let i = 0; i < HOUSES.length * CRATES.length; i++) { expect(w.take(i)).toBeGreaterThanOrEqual(25); expect(w.take(i)).toBe(0) } expect(w.got).toBe(ALL_CRATES) })
+})
+
+describe('what comes off on them', () => {
+  test('the more anybody walks about, the whiter they are, and never all the way', () => {
+    dust.fade(1000); expect(dust.step).toBe(0); expect(dusted('#336699', 0)).toBe('#336699'); let last = 0; for (let n = 0; n < 5; n++) { for (let i = 0; i < 30; i++) dust.add(); expect(dust.k).toBeGreaterThanOrEqual(last); last = dust.k } expect(dust.step).toBeGreaterThanOrEqual(11); const c = parseInt(dusted('#000000', 12).slice(1, 3), 16); expect(c).toBeGreaterThan(90); expect(c).toBeLessThan(170); dust.fade(1000); expect(dust.step).toBe(0)
   })
 })
 
 describe('what other people say about it', () => {
-  test('good news gets through', () => { expect(readSkyNews({ what: 'storm', age: 3, seed: 8, got: 5 })).toBeTruthy(); expect(readSkyNews({ what: 'gem', which: 4 })).toBeTruthy(); const f = new Flock(CHESTS.find(c => c.lock === 'birds')!.id); f.wake(); expect(readSkyNews({ what: 'crows', chest: f.id, crows: f.told() })).toBeTruthy() })
-  test('nonsense does not', () => { for (const bad of [{ what: 'gem', which: 5 }, { what: 'gem', which: 0.5 }, { what: 'storm', age: NaN, seed: 1, got: 0 }, { what: 'storm', age: 1, seed: 1, got: 32 }, { what: 'crows', chest: 'x', crows: [] }, { what: 'swat', chest: 'anvil', which: 0, hard: 1, way: [1, 2] }, {}]) expect(readSkyNews(bad)).toBeNull() })
+  test('good news gets through', () => { expect(readSkyNews({ what: 'storm', age: 3, seed: 8, got: 5 })).toBeTruthy(); expect(readSkyNews({ what: 'gem', which: 4 })).toBeTruthy(); const g = new Guard('anvil'); g.wake(); expect(readSkyNews({ what: 'guard', chest: 'anvil', guard: g.told() })).toBeTruthy(); expect(readSkyNews({ what: 'chest', chest: 'crown', isle: 3, seed: 88, open: 0 })).toBeTruthy(); expect(readSkyNews({ what: 'eaten', at: [1, -20, 3], yaw: 2 })).toBeTruthy(); expect(readSkyNews({ what: 'twister', age: 9, seed: 4, got: 3 })).toBeTruthy(); expect(readSkyNews({ what: 'swat', chest: 'lee', hard: 1, way: [1, 0, 0] })).toBeTruthy() })
+  test('nonsense does not', () => { for (const bad of [{ what: 'gem', which: 5 }, { what: 'gem', which: 0.5 }, { what: 'storm', age: NaN, seed: 1, got: 0 }, { what: 'storm', age: 1, seed: 1, got: 32 }, { what: 'guard', chest: 'crown', guard: [0, 0, 0, 0, 0, 1, 0] }, { what: 'guard', chest: 'anvil', guard: [9, 0, 0, 0, 0, 1, 0] }, { what: 'chest', chest: 'anvil', isle: 99, seed: 1, open: 0 }, { what: 'eaten', at: [1, 2], yaw: 0 }, { what: 'twister', age: 999, seed: 1, got: 0 }, { what: 'crate', which: 9 }, { what: 'swat', chest: 'anvil', hard: 1, way: [1, 2] }, {}]) expect(readSkyNews(bad)).toBeNull() })
 })

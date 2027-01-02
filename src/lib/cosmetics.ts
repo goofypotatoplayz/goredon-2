@@ -1,9 +1,9 @@
 import type { PlayerCosmeticsRow } from './db-types'
 
 /** Worn on the head, one at a time */
-export const HAT_IDS = ['cap', 'party', 'headphones', 'propeller', 'cowboy', 'tophat', 'viking', 'wizard', 'crown', 'halo', 'peanuthat', 'peanutplush', 'coilmask', 'sunglasses', 'vintagecap', 'trafficcone', 'beanie', 'brickhead', 'toycrown', 'buscap'] as const
+export const HAT_IDS = ['cap', 'party', 'headphones', 'propeller', 'cowboy', 'tophat', 'viking', 'wizard', 'crown', 'halo', 'peanuthat', 'peanutplush', 'coilmask', 'sunglasses', 'vintagecap', 'trafficcone', 'beanie', 'brickhead', 'toycrown', 'buscap', 'cloudhat'] as const
 /** Worn on the body, one at a time, together with any hat */
-export const CLOTHES_IDS = ['scarf', 'vest', 'jacket', 'cape', 'wings', 'skeleton', 'hawaiian', 'galaxy', 'astronaut', 'boxarmor', 'waitersuit', 'fallenangel', 'royalguard'] as const
+export const CLOTHES_IDS = ['scarf', 'vest', 'jacket', 'cape', 'wings', 'skeleton', 'hawaiian', 'galaxy', 'astronaut', 'boxarmor', 'waitersuit', 'fallenangel', 'royalguard', 'raincoat', 'dragonoutfit'] as const
 /** Each of these is the whole of somebody and not something worn over them */
 export const isBody = (outfit: unknown): outfit is 'skeleton' | 'survivor' | 'galaxy' => outfit === 'skeleton' || outfit === 'survivor' || outfit === 'galaxy'
 /** A space helmet goes over anything that lies flat. Anybody in a taller hat is carrying theirs somewhere else. */
@@ -13,6 +13,9 @@ export const underGlass = (hat: Cosmetic) => hat === 'none' || hat === 'plushie'
 export const cracked = (outfit: Outfit | undefined, hat: Cosmetic) => outfit === 'fallenangel' && hat !== 'halo'
 /** The Guard's helmet is a helmet, so it is this or the hat */
 export const visored = (outfit: Outfit | undefined, hat: Cosmetic) => outfit === 'royalguard' && underGlass(hat)
+
+/** Both of these have a hood, which is up unless there is a hat in the way of it */
+export const hooded = (outfit: Outfit | undefined, hat: Cosmetic): 'raincoat' | 'dragonoutfit' | null => (outfit === 'raincoat' || outfit === 'dragonoutfit') && (hat === 'none' || hat === 'plushie' || outfit === 'raincoat' && hat === 'sunglasses') ? outfit : null
 
 /** Beach Boy comes with his own shades, and wears them with anything that does not already cover his eyes */
 export const beachShades = (outfit: Outfit | undefined, hat: Cosmetic) => outfit === 'hawaiian' && hat !== 'sunglasses' && hat !== 'coilmask'
@@ -30,13 +33,15 @@ export type BoardId = typeof BOARD_IDS[number]
 export type SoldId = HatId | ClothesId | GearId | 'plushie'
 /** What is on someone's head. The antenna comes free, the horns are won, the MOD hat comes with the job and there is only the one of the owner's crown, so none of them is sold. */
 export type Cosmetic = 'none' | 'antenna' | 'horns' | 'modhat' | 'ownercrown' | 'plushie' | HatId
-/** What is left of somebody who got out of BTM alive comes free, and only to them */
-export type Outfit = 'none' | ClothesId | 'survivor'
-export type WearableId = SoldId | 'antenna' | 'horns' | 'modhat' | 'ownercrown' | 'survivor'
+/** What is left of somebody who got out of BTM alive comes free, and only to them. So does what five minutes on the cargo ship does to anybody (lib/rot.ts). */
+export type WonClothes = 'survivor' | 'rot'
+export const isWonClothes = (id: unknown): id is WonClothes => id === 'survivor' || id === 'rot'
+export type Outfit = 'none' | ClothesId | WonClothes
+export type WearableId = SoldId | 'antenna' | 'horns' | 'modhat' | 'ownercrown' | WonClothes
 export type ShopAction = WearableId | `buy-${SoldId}`
 
 export const HEADWEAR: readonly Cosmetic[] = ['none', 'antenna', 'horns', 'modhat', 'ownercrown', 'plushie', ...HAT_IDS]
-export const OUTFITS: readonly Outfit[] = ['none', ...CLOTHES_IDS, 'survivor']
+export const OUTFITS: readonly Outfit[] = ['none', ...CLOTHES_IDS, 'survivor', 'rot']
 
 export const COSMETIC_PRICES: Record<SoldId, number> = {
   cap: 300, scarf: 350, party: 500, vest: 600, headphones: 650, propeller: 750, cowboy: 900, plushie: 1000,
@@ -48,6 +53,7 @@ export const COSMETIC_PRICES: Record<SoldId, number> = {
   brickhead: 1800, toycrown: 2200, boxarmor: 2500, shrinkwatch: 3000,
   waitersuit: 2000, poisonbottle: 2000,
   fallenangel: 3200, royalguard: 2400, shadowpet: 2000, toybus: 1800, buscap: 1500,
+  cloudhat: 500, raincoat: 800, dragonoutfit: 2000,
 }
 export const COSMETIC_NAMES: Record<SoldId, string> = {
   cap: 'Flight cap', scarf: 'Striped scarf', party: 'Party hat', vest: 'Hi-vis vest', headphones: 'Neon headphones',
@@ -61,6 +67,7 @@ export const COSMETIC_NAMES: Record<SoldId, string> = {
   brickhead: 'Brick Head', toycrown: 'Toy Crown', boxarmor: 'Cardboard Robot Armor', shrinkwatch: 'Shrink Watch',
   waitersuit: 'Waiter\'s Suit', poisonbottle: 'Poison Bottle & Cup',
   fallenangel: 'Fallen Angel Wings & Cracked Halo', royalguard: 'Royal Guard Visor & Cape', shadowpet: 'Shadow Demon Shoulder Pet', toybus: 'Double-Decker Toy Bus', buscap: 'Bus Driver Cap & Ticket Puncher',
+  cloudhat: 'Cloud Hat', raincoat: 'Rain Coat', dragonoutfit: 'Dragon Outfit',
 }
 /** Cheapest first */
 export const SOLD_IDS = (Object.keys(COSMETIC_PRICES) as SoldId[]).sort((a, b) => COSMETIC_PRICES[a] - COSMETIC_PRICES[b])
@@ -92,6 +99,8 @@ export type SavedProfile = PlayerCosmeticsRow & {
   level?: number
   /** Got to the end of a match in one piece, more or less, at least once */
   survived?: boolean
+  /** Was out on the cargo ship for five minutes, and it got into them */
+  rotted?: boolean
 }
 
 export const owns = (save: SavedProfile | undefined, id: SoldId): boolean =>
@@ -105,6 +114,7 @@ export const ownedBy = (save: SavedProfile | undefined, hornsWon: boolean, moder
   modhat: moderating,
   ownercrown: owning,
   survivor: !!save?.survived,
+  rot: !!save?.rotted,
 })
 
 /**
@@ -119,12 +129,13 @@ export function wornHat(save: SavedProfile | undefined, hornsWon: boolean, moder
 export function wornClothes(save: SavedProfile | undefined): Outfit {
   const id = save?.equippedClothes
   if (id === 'survivor') return save?.survived ? id : 'none'
+  if (id === 'rot') return save?.rotted ? id : 'none'
   return isClothes(id) && owns(save, id) ? id : 'none'
 }
 export const wornGear = (save: SavedProfile | undefined): GearId[] => GEAR_IDS.filter(id => !!save?.equippedGear?.includes(id) && owns(save, id))
 export interface Worn { hat: Cosmetic; clothes: Outfit; plushie: boolean; gear: readonly GearId[] }
 export const isWorn = (id: WearableId, worn: Worn) =>
-  id === 'plushie' ? worn.plushie : isGear(id) ? worn.gear.includes(id) : isClothes(id) || id === 'survivor' ? worn.clothes === id : worn.hat === id
+  id === 'plushie' ? worn.plushie : isGear(id) ? worn.gear.includes(id) : isClothes(id) || isWonClothes(id) ? worn.clothes === id : worn.hat === id
 
 export class InsufficientPoints extends Error {}
 
@@ -144,9 +155,10 @@ export function applyShopAction(save: SavedProfile, action: ShopAction, hornsWon
   if (id === 'modhat' && !moderating) throw new Error('That one is for moderators.')
   if (id === 'ownercrown' && !owning) throw new Error('There is one of those, and it has an owner.')
   if (id === 'survivor' && !save.survived) throw new Error('Live to the end of a match of Be the Monster to get that one.')
+  if (id === 'rot' && !save.rotted) throw new Error('Stay alive on the cargo ship for five minutes, outside the safe zone, to get that one.')
   if (isSold(id) && !owns(save, id)) throw new Error('Buy this cosmetic before equipping it.')
   if (id === 'plushie') return { ...save, plushieEquipped: !save.plushieEquipped }
   if (isGear(id)) { const on = wornGear(save); return { ...save, equippedGear: on.includes(id) ? on.filter(other => other !== id) : [...on.filter(other => !onBack(id) || !onBack(other)), id] } }
-  if (isClothes(id) || id === 'survivor') return { ...save, equippedClothes: wornClothes(save) === id ? 'none' : id }
+  if (isClothes(id) || isWonClothes(id)) return { ...save, equippedClothes: wornClothes(save) === id ? 'none' : id }
   return { ...save, equippedCosmetic: wornHat(save, hornsWon, moderating, owning) === id ? 'none' : id }
 }

@@ -16,7 +16,7 @@ import { readPlay, type Play } from './playNews'
 import { scaled } from './roomMetres'
 import { readBurst, readRuin, readWound, type Burst, type Ruin, type Wound } from './duel'
 import { FaceBook } from './faceBook'
-import { isFaceId, myFace } from './facePaint'
+import { isFaceId, myFace, readLook } from './facePaint'
 import { readGoose, type GooseState } from './goose'
 import { isGun, type GunItem } from './guns'
 import { aboutThem, packMove, readMove, steady, WHOLE_EVERY } from './moving'
@@ -49,6 +49,10 @@ export interface NetworkPlayer {
   tiny?: boolean
   /** Anywhere else, a watch has made them a tenth of the size. This time everything about where they are is where they are. */
   small?: boolean
+  /** Cloud, all up their arms: 1 to 12 */
+  cloud?: number
+  /** Painting their face. They are not in there: they cannot hear or be heard, and there is nothing in their eyes. */
+  painting?: boolean
   /** A moderator nobody is to see */
   unseen?: boolean
   /** Three lift shafts in a row (lib/curses.ts) */
@@ -108,6 +112,8 @@ export interface NetworkPlayer {
   buddy?: BuddyNow
   /** Which face they painted for themselves, if they are wearing it */
   face?: string
+  /** Whose eyes and whose mouth that face has, in two letters (lib/facePaint.ts) */
+  look?: string
   /** On the Mimic, whose painted face it has on */
   faceOf?: string | null
   /** What has become of them in BTM */
@@ -234,14 +240,14 @@ function readPlayer(value: unknown): NetworkPlayer | null {
     limbs: readLimbs(p.limbs),
     buddy: readBuddy(p.buddy),
     tiny: p.tiny === true || undefined,
-    small: p.small === true || undefined,
+    small: p.small === true || undefined, painting: p.painting === true || undefined, cloud: Number.isInteger(p.cloud) && p.cloud! > 0 && p.cloud! <= 12 ? p.cloud : undefined,
     unseen: p.unseen === true || undefined,
     aura: p.aura === true || undefined,
     gut: typeof p.gut === 'string' && p.tiny === true ? p.gut.slice(0, 64) : undefined,
     chest: p.chest === true && typeof p.gut === 'string' && p.tiny === true || undefined,
     arms: p.tiny === true && Array.isArray(p.arms) && p.arms.length === 2 ? p.arms.map(a => TOOLS.find(t => t === a) ?? null) : undefined,
     cart: readRide(p.cart),
-    face: isFaceId(p.face) ? p.face : undefined,
+    face: isFaceId(p.face) ? p.face : undefined, look: readLook(p.look) ? p.look : undefined,
     hunt: readHunt(p.hunt),
     beast: readBeast(p.beast),
     voice: typeof p.voice === 'string' && /^[\w-]{1,64}$/.test(p.voice) ? p.voice : undefined,
@@ -328,7 +334,7 @@ export class VRMultiplayerManager {
   /** Dead at the dinner table, or only watching it. Nothing they say goes anywhere, and nobody would hear it if it did. */
   public silent = (id: string) => this.players.get(id)?.map === 'lastcall' && table.silent(id)
   /** Faces people painted for themselves */
-  public readonly faces = new FaceBook(this.localId, id => this.players.get(id)?.face)
+  public readonly faces = new FaceBook(this.localId, id => this.players.get(id)?.face, id => this.players.get(id)?.look)
   /** Whoever is inside the goose right now, so their avatar is not also standing beside it */
   public swallowed: string | null = null
   /** Players the cargo ship's monsters have just finished off, whose avatars have been replaced by what is left of them */
@@ -666,9 +672,9 @@ export class VRMultiplayerManager {
       const before = this.players.get(player.id)
       this.players.set(player.id, player)
       if (this.faces.wants(player.id, player.face, Date.now())) this.send({ type: 'face-please', room: this.currentRoom, senderId: this.localId, targetId: player.id })
-      if (before && before.face !== player.face) this.faces.notify()
+      if (!before || before.face !== player.face || before.look !== player.look) this.faces.notify()
       // Movement is read straight from `players` every frame; only redraw for things menus show.
-      if (!before || before.username !== player.username || before.map !== player.map || before.color !== player.color || before.cosmetic !== player.cosmetic || before.outfit !== player.outfit || before.neonGlow !== player.neonGlow || before.plushie !== player.plushie || before.gun !== player.gun || before.scratches !== player.scratches || String(before.arms) !== String(player.arms) || before.small !== player.small || before.unseen !== player.unseen || before.ruin !== player.ruin || before.hunt?.torn !== player.hunt?.torn || before.hunt?.dead !== player.hunt?.dead || before.hunt?.as !== player.hunt?.as || before.beast !== player.beast || Math.ceil(before.hunt?.health ?? 0) !== Math.ceil(player.hunt?.health ?? 0) || before.playing !== player.playing || before.fidget !== player.fidget || before.pocket !== player.pocket || before.gear?.join() !== player.gear?.join() || before.voice !== player.voice || before.hears?.includes(this.localId) !== player.hears?.includes(this.localId)) this.notify()
+      if (!before || before.username !== player.username || before.map !== player.map || before.color !== player.color || before.cloud !== player.cloud || before.painting !== player.painting || before.cosmetic !== player.cosmetic || before.outfit !== player.outfit || before.neonGlow !== player.neonGlow || before.plushie !== player.plushie || before.gun !== player.gun || before.scratches !== player.scratches || String(before.arms) !== String(player.arms) || before.small !== player.small || before.unseen !== player.unseen || before.ruin !== player.ruin || before.hunt?.torn !== player.hunt?.torn || before.hunt?.dead !== player.hunt?.dead || before.hunt?.as !== player.hunt?.as || before.beast !== player.beast || Math.ceil(before.hunt?.health ?? 0) !== Math.ceil(player.hunt?.health ?? 0) || before.playing !== player.playing || before.fidget !== player.fidget || before.pocket !== player.pocket || before.gear?.join() !== player.gear?.join() || before.voice !== player.voice || before.hears?.includes(this.localId) !== player.hears?.includes(this.localId)) this.notify()
     } else if (packet.type === 'move') {
       // Only where they are now. Whoever they are has already been said, or is about to be.
       const who = this.players.get(packet.senderId); if (who && readMove(who, packet.data)) who.lastSeen = Date.now()
@@ -722,7 +728,7 @@ export class VRMultiplayerManager {
     } else if (packet.type === 'face') {
       this.faces.receive(packet.senderId, packet.data)
     } else if (packet.type === 'face-please') {
-      const frames = myFace.worn()
+      const { frames } = myFace.worn()
       if (frames && packet.targetId) this.send({ type: 'face', room: this.currentRoom, senderId: this.localId, targetId: packet.senderId, data: { id: myFace.get().id, frames } })
     } else if (packet.type === 'leave') {
       if (this.sharedMonsters?.from === packet.senderId) this.sharedMonsters.heard = 0
@@ -779,10 +785,12 @@ export class VRMultiplayerManager {
   private lastWhole = 0
 
   /** Send this microphone to everyone in the room, or stop with null. */
-  public setMic(stream: MediaStream | null) {
-    this.voice.setMic(stream)
-    this.voice.update(this)
-  }
+  public setMic(stream: MediaStream | null) { this.mic = stream; this.listen() }
+  private mic: MediaStream | null = null
+  private hushed = false
+  /** Nobody hears a word of it until they come back, whatever their radio says */
+  public hush(on: boolean) { if (on !== this.hushed) { this.hushed = on; this.listen() } }
+  private listen() { this.voice.setMic(this.hushed ? null : this.mic); this.voice.update(this) }
 
   /** How many of the other players this microphone is reaching. */
   public voiceReach(): { heard: number; others: number } {

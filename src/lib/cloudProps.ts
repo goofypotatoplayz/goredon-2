@@ -41,7 +41,7 @@ export interface Board { at: Vector3; yaw: number; wide: number; tall: number; t
 const board = (s: Stood, x: number, y: number, z: number, wide: number, tall: number, turn: V, size: number, ...lines: string[]): Board => ({ at: new Vector3(s.x + x * Math.cos(s.yaw) + z * Math.sin(s.yaw), s.y + y, s.z - x * Math.sin(s.yaw) + z * Math.cos(s.yaw)), yaw: s.yaw, wide, tall, turn, lines, size })
 /** Everything there is to know, in whatever paint there was */
 export const BOARDS: readonly Board[] = [
-  board(RACK_AT, 0, 0.805, 0.1, 1.0, 0.56, [-0.1, 0, 0.005], 44, 'ARMS OFF FIRST', 'ONE EACH SIDE', 'low to dive', 'one low to turn'),
+  board(RACK_AT, 0, 0.805, 0.1, 1.0, 0.56, [-0.1, 0, 0.005], 44, 'ARMS OFF FIRST', 'ONE EACH SIDE', 'both triggers: WINGS', 'grip: hands again'),
   board(RESET_AT, 0.02, 0.537, 0.195, 0.58, 0.18, [-0.06, 0, -0.03], 62, 'ARMS BACK'), board(HATCH_AT, 0.02, 0.573, 0.195, 0.58, 0.18, [-0.06, 0, -0.03], 62, 'UP TO SHIP'), board(COUNTER_AT, -0.16, 1.602, 0.078, 0.46, 0.14, [-0.1, 0, 0.05], 62, 'D N A'),
   board({ x: isle('jetty').x - 1.2, y: isle('jetty').top, z: isle('jetty').z + 1.1, yaw: -0.9 }, 0.03, 1.225, 0.075, 0.9, 0.36, [0, 0, 0.01], 56, 'ALL EIGHT HOOPS', 'before it runs out', 'and his box opens'),
 ]
@@ -87,15 +87,5 @@ export function hoopShape() {
     const bag = p.build()[0].shape; bag.deleteAttribute('uv'); all.push(bag.toNonIndexed())
   })
   return mergeGeometries(all)!
-}
-/** A crow: what is in the middle, and one wing, which does for both */
-export function crowShapes() {
-  const body: Pen = new Cutter<'flat'>(), wing: Pen = new Cutter<'flat'>()
-  body.ball('flat', [0.105, 0.1, 0.23], [0, 0, 0.02], '#34332f', 1).ball('flat', [0.08, 0.078, 0.095], [0, 0.07, -0.22], '#3d3a33', 1, [0.3, 0, 0]).rod('flat', [0, 0.06, -0.29], [0, 0.03, -0.44], 0.032, '#86857c', 5, 0.006); for (const s of [-1, 1]) body.rod('flat', [s * 0.065, 0.095, -0.26], [s * 0.078, 0.098, -0.265], 0.017, '#b6ac92', 6).wire([[s * 0.04, -0.08, 0.05], [s * 0.05, -0.2, 0.09], [s * 0.05, -0.22, 0.0]], 0.006, IRON, 3)
-  for (const [x, z, c] of [[-0.06, 0.42, '#2d2d2b'], [0.01, 0.47, '#45403a'], [0.07, 0.4, '#2d2d2b']] as const) body.plate('flat', [[x * 0.4 - 0.03, 0.01, 0.2], [x - 0.035, -0.02, z], [x + 0.03, -0.02, z - 0.03], [x * 0.4 + 0.03, 0.01, 0.2]], c, q => [q[0], q[2]]).plate('flat', [[x * 0.4 + 0.03, 0.008, 0.2], [x + 0.03, -0.022, z - 0.03], [x - 0.035, -0.022, z], [x * 0.4 - 0.03, 0.008, 0.2]], c, q => [q[0], q[2]])
-  // Coat hanger, and five strips of whatever was hanging on it
-  wing.wire([[0, 0, -0.06], [0.28, 0.05, -0.12], [0.62, 0.02, -0.02]], 0.009, '#77736a', 4); const rag = ['#38362f', '#2c2c2a', '#4a443a', '#33322e', '#2a2b2b']
-  for (let i = 0; i < 5; i++) { const x0 = i * 0.118, x1 = x0 + 0.135, z0 = -0.07 - (i < 3 ? i * 0.02 : 0.05 - (i - 2) * 0.028), end = 0.2 + [0.06, 0.1, 0.03, 0.08, -0.04][i], a: V[] = [[x0, 0.02, z0], [x0 + 0.02, -0.01, end], [x1 - 0.01, -0.012, end - 0.05], [x1, 0.02, z0]]; wing.plate('flat', a, rag[i], q => [q[0], q[2]]).plate('flat', [...a].reverse().map(([x, y, z]): V => [x, y - 0.002, z]), rag[i], q => [q[0], q[2]]) }
-  return { body: body.build()[0].shape, wing: wing.build()[0].shape }
 }
 export const chestAt = (id: string) => CHESTS.find(c => c.id === id)!

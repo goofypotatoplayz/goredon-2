@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import { Text } from './GameText'
 import { BufferGeometry, ConeGeometry, DoubleSide, LatheGeometry, Vector2, Vector3 } from 'three'
 import type { Group, Mesh } from 'three'
-import type { ClothesId, HatId } from '@/lib/cosmetics'
+import type { ClothesId, HatId, WonClothes } from '@/lib/cosmetics'
 import { bodyReach, cloth, FULL, shape } from '@/lib/cloth'
 import { createHornGeometry } from './DemonHorns'
 import { GalaxySample, HawaiianShirt, SpaceSuit, Sunglasses, VintageCap } from './Outfits'
@@ -13,6 +13,7 @@ import { Beanie, TrafficCone } from './StreetWear'
 import { BoxArmor } from './ToyBoxWear'
 import { WaiterSuit } from './WaitersSuit'
 import { AngelWings, DriverCap, GuardCape } from './BusWear'
+import { CloudHat, DragonSuit, RainCoat, RotMarks } from './SkyWear'
 import { CoilMask, PeanutHat, PeanutPlush } from './PeanutWear'
 
 const lathe = (points: Array<[number, number]>, segments = 36) => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), segments)
@@ -62,6 +63,7 @@ export function NewHat({ item }: { item: HatId }) {
     case 'trafficcone': return <TrafficCone />
     case 'beanie': return <Beanie />
     case 'buscap': return <DriverCap />
+    case 'cloudhat': return <CloudHat />
     case 'headphones': return <group position={[0, -0.46, 0]}>
       <mesh castShadow><torusGeometry args={[0.535, 0.04, 12, 40, Math.PI]} /><meshStandardMaterial color="#23272e" roughness={0.45} metalness={0.3} /></mesh>
       <mesh><torusGeometry args={[0.578, 0.013, 8, 40, Math.PI]} /><meshBasicMaterial color="#ff3fa4" toneMapped={false} /></mesh>
@@ -131,7 +133,7 @@ function Wings() {
 }
 
 /** Clothes for the avatar's body. Stands in the avatar's own space, with its feet at the origin. */
-export function BodyCosmetic({ item }: { item: ClothesId | 'survivor' }) {
+export function BodyCosmetic({ item }: { item: ClothesId | WonClothes }) {
   switch (item) {
     // Neither goes on over anybody, so these are only ever a sample
     case 'skeleton': return <group position={[0, 0.42, 0]} scale={1.65}><BoneTrunk /></group>
@@ -142,6 +144,9 @@ export function BodyCosmetic({ item }: { item: ClothesId | 'survivor' }) {
     case 'waitersuit': return <WaiterSuit />
     case 'fallenangel': return <AngelWings />
     case 'royalguard': return <GuardCape />
+    case 'raincoat': return <RainCoat />
+    case 'dragonoutfit': return <DragonSuit />
+    case 'rot': return <RotMarks />
     case 'survivor': return <group position={[0, 0.72, 0]} scale={2}><TornHead color="#8fa39b" /></group>
     case 'scarf': return <group>
       {[[1.3, 0.315, 0.085], [1.4, 0.275, 0.07]].map(([y, radius, tube], i) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2 + (i ? -0.1 : 0.06), 0, 0]} castShadow><torusGeometry args={[radius, tube, 12, 40]} /><meshStandardMaterial color={i ? '#f3ead8' : '#d7413a'} roughness={0.95} /></mesh>)}

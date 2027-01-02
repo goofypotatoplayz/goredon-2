@@ -5,6 +5,7 @@ import { readMini, type MiniPlay } from './colossal'
 import { readNutNews, type NutNews } from './nutNews'
 import { readManorNews, type ManorNews } from './manorNews'
 import { readWaveNews, type WaveNews } from './shades'
+import { readParcelNews, type ParcelNews } from './parcelNews'
 import { readSkyNews, type SkyNews } from './skyNews'
 import { isPart, type Part } from './duel'
 import { readCupNews, type CupNews } from './lastCall'
@@ -106,6 +107,8 @@ export type Play =
   | WaveNews
   /** Storms, and crows (lib/skyNews.ts) */
   | SkyNews
+  /** DNA in boxes (lib/parcels.ts) */
+  | ParcelNews
   /** Everything that only happens in Colossal (lib/colossal.ts) */
   | MiniPlay
 
@@ -134,6 +137,7 @@ export function readPlay(value: unknown): Play | null {
     case 'manor': return readManorNews(v)
     case 'wave': return readWaveNews(v)
     case 'sky': return readSkyNews(v)
+    case 'dna': return readParcelNews(v)
     case 'prank': return { kind: 'prank' }
     case 'fx': return ['blast', 'dry', 'open', 'home', 'sparks', 'twirl', 'reload'].includes(v.what as string) && three(v.at) && three(v.aim, 2) ? { kind: 'fx', what: v.what as 'blast', at: v.at, aim: v.aim } : null
     case 'slug': return Array.isArray(v.path) && v.path.length > 1 && v.path.length <= SLUG.bounces + 2 && v.path.every((p): p is Triple => three(p, 2000)) && lengthOf(v.path) <= SLUG.reach + 1 ? { kind: 'slug', path: v.path } : null

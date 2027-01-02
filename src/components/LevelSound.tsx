@@ -13,7 +13,6 @@ import { inLaboratory } from '@/lib/laboratory'
 import { inStreet } from '@/lib/stripmall'
 import { inWest } from '@/lib/wildwest'
 import { inManor } from '@/lib/manor'
-import { setOutdoors } from '@/lib/gameMusic'
 import { placeEars, setEcho } from '@/lib/gameSounds'
 import { FEEL } from '@/lib/tuning'
 import { Soundscape, type Level } from '@/lib/soundscape'
@@ -24,11 +23,9 @@ export function LevelSound({ level: map, active, muted }: { level: Level; active
   const [part, setPart] = useState<Level>('shop'), level = map === 'mall' ? part : map
   const scape = useRef<Soundscape | null>(null)
   const s = useMemo(() => ({ head: new Vector3(), ahead: new Vector3(), up: new Vector3() }), [])
-  // The groaning belongs to the mall and the silo. None of it carries as far as the beach.
-  useEffect(() => { setOutdoors(level === 'shop'); return () => setOutdoors(false) }, [level])
   useEffect(() => {
     if (!active) return
-    // Dinner has a recording, and a room for people to be sick in. That is all it has.
+    // Dinner has a room for people to be sick in. That is all it has.
     if (level === 'lastcall') { setEcho(0.6 * FEEL.sound.echo); return }
     const mine = scape.current = new Soundscape(level)
     return () => { mine.stop(); scape.current = null }

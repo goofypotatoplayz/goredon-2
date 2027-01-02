@@ -36,6 +36,7 @@ import { GunModel, MUZZLE, RACKED } from './GunModel'
 import { either } from '@/lib/fleshTone'
 import { GalleySecurityOffice } from './GalleySecurityOffice'
 import { NutCrew } from './NutCrew'
+import { RotClock } from '@/lib/rot'
 
 /** What bullets hit */
 const BODIES: Record<MonsterKind, { hx: number; hz: number; bottom: number; top: number; round: true }> = {
@@ -80,10 +81,14 @@ interface CargoPlayProps {
   /** Back in control: where they broke free, or in the safe zone if they did not */
   onReleased: (at?: { x: number; z: number }) => void
   onKill: (reward: number, name: string) => void
+  /** Out there for long enough, and still on their feet */
+  onRotten: () => void
 }
 
 /** Everything a player does on the cargo ship: hiding, buying guns, shooting, getting hurt and healing. */
-export function CargoPlay({ active, player, playSpace, screenCamera, controllers, fingerVisuals, firing, onCaught, onReleased, onKill }: CargoPlayProps) {
+export function CargoPlay({ active, player, playSpace, screenCamera, controllers, fingerVisuals, firing, onCaught, onReleased, onKill, onRotten }: CargoPlayProps) {
+  const rot = useRef(new RotClock()), gone = useRef(onRotten)
+  useEffect(() => { gone.current = onRotten })
   const belt = useBelt()
   const heat = useMemo(() => new GunHeat(), [])
   const use = useRef(false), buttons = useRef([{ grip: true, face: true }, { grip: true, face: true }]), noiseAt = useRef(-9), wasLocked = useRef(false)
@@ -334,6 +339,11 @@ export function CargoPlay({ active, player, playSpace, screenCamera, controllers
     // ---- Health
     if (free && safe && cargoRun.health < FULL_HEALTH) cargoRun.health = Math.min(FULL_HEALTH, cargoRun.health + FEEL.health.healing * dt)
     if (cargoRun.ruin && !cargoRun.dying && cargoRun.health >= FULL_HEALTH) { cargoRun.ruin = 0; toast('Everything has grown back.', { description: 'Count your fingers. Four is fine.' }) }
+
+    // ---- What it does to anybody who stays out in it
+    const rotting = rot.current.step(dt, { out: active && !safe && !nightShift.upstairs, dead: cargoRun.dying })
+    if (rotting?.done) gone.current()
+    else if (rotting) toast('You are going off.', { description: `${Math.round(rotting.left / 60 * 10) / 10} more minute${rotting.left === 60 ? '' : 's'} out here, alive, and it is permanent.` })
 
     // ---- Nerves: hurt, chased, or holding still while it walks past the locker
     const n = nerves.current, me = vrMultiplayer.localId

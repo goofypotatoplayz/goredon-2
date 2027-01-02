@@ -9,7 +9,7 @@ import { BOOMBOX, BUS, deckOf, HORN, MIRROR, MONSTER_BOARD, nearBus, onPad, PAD,
 import { busRoof, HORN_CARRIES, MUSIC_CARRIES } from '@/lib/busPlay'
 import { playBoomboxButton, playBusHorn, playChainTug, playMirrorSound } from '@/lib/busSounds'
 import { COSMETIC_NAMES, COSMETIC_PRICES, type Owned, type Worn } from '@/lib/cosmetics'
-import type { FaceFrames } from '@/lib/facePaint'
+import type { FaceLook } from '@/lib/facePaint'
 import { hushMusic } from '@/lib/gameMusic'
 import { fades, from } from '@/lib/gameSounds'
 import { buzz, handOf } from '@/lib/haptics'
@@ -29,7 +29,7 @@ import { BoardButton, TouchContext, useFingertips, type Touchable } from './VRLo
 const nothing = () => {}, INK = '#0a0a0a', YELLOW = '#ffe14d', CREAM = '#fff3d6', DARK = '#12151b'
 interface Hands { controllers: Group[]; fingerVisuals: RefObject<Array<Array<Group | null>>>; player: RefObject<Vector3> }
 export interface UpstairsProps extends Hands {
-  them: { active: boolean; rank: Rank; beast: Beast; onBeast: (id: Beast) => void; onLevel: (many: number) => void; owned: Owned; color: string; speaking: number; paint: FaceFrames | null; /** What they have really got on */ worn: Worn }
+  them: { active: boolean; rank: Rank; beast: Beast; onBeast: (id: Beast) => void; onLevel: (many: number) => void; owned: Owned; color: string; speaking: number; paint: FaceLook | null; /** What they have really got on */ worn: Worn }
 }
 /** Which floor of the bus they are on, or -1 for not on it at all */
 function useDeck() {

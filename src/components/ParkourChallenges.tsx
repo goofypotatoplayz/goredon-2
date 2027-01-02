@@ -9,7 +9,6 @@ import lavaTextureUrl from '@/assets/lava.png'
 import { uiClick } from '@/lib/uiAudio'
 import { padSheet, shaftSheet, spillSheet } from '@/lib/shaftTextures'
 import { from, playChainSound, playCreakSound, playSlamSound } from '@/lib/gameSounds'
-import { MACHINES } from '@/lib/soundscape'
 import { buzz } from '@/lib/haptics'
 import { jolt } from '@/lib/cameraFeel'
 import { FEEL } from '@/lib/tuning'
@@ -152,7 +151,6 @@ export function ParkourChallenges({
       pad.visible = fallen < 1
     }
     if (lavaPool.current) lavaPool.current.position.y = lavaY.current
-    MACHINES.challenge[0].y = lavaY.current
     const t = state.clock.elapsedTime
     lavaTexture.offset.set(t * 0.012 + Math.sin(t * 0.35) * 0.02, t * 0.02)
 

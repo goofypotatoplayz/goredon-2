@@ -1,30 +1,13 @@
 import { BufferAttribute, BufferGeometry, Color, DataTexture, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, RepeatWrapping, Vector3, type IUniform } from 'three'
 import { dice } from './cargoTextures'
 import { ISLES, SKY, type Isle } from './clouds'
+import { puffSeed, puffsOf, type Puff } from './cloudPuffs'
 
 /**
  * What the Clouds are made of: a lot of lumpy balls pushed into each other, lit once, here, and never again. Every one of them is one draw with everything
  * near it, and there is not a light in the place that any of it needs. What changes is how dark it has got, and that is one number.
  */
 export const skyLook = { uStorm: { value: 0 } as IUniform<number>, uFlash: { value: 0 } as IUniform<number>, uTime: { value: 0 } as IUniform<number> }
-interface Puff { x: number; y: number; z: number; r: number; /** How flat it is */ squash: number; /** Cut into this many: 2 for most of them */ fine: number }
-
-/** Every ball in a cloud. Big ones under each of the places to stand, little ones falling off round the edge, and a few hanging down in the dark. */
-export function puffsOf(isle: Isle, seed: number): Puff[] {
-  const r = dice(seed), out: Puff[] = [], big = isle.pads[0].hx > 4, n = (a: number, b: number) => a + r() * (b - a)
-  for (const p of isle.pads) {
-    const top = p.up, cos = Math.cos(p.yaw), sin = Math.sin(p.yaw), place = (x: number, z: number) => ({ x: p.x + x * cos + z * sin, z: p.z - x * sin + z * cos })
-    // Enough to cover the whole of the top of it, each at a place of its own
-    const wide = Math.max(1, Math.round(p.hx / 2.5)), deep = Math.max(1, Math.round(p.hz / 2.5)), rx = p.hx / wide, rz = p.hz / deep
-    for (let i = 0; i < wide; i++) for (let j = 0; j < deep; j++) { const at = place(-p.hx + rx * (2 * i + 1) + n(-0.25, 0.25) * rx, -p.hz + rz * (2 * j + 1) + n(-0.25, 0.25) * rz), size = Math.max(rx, rz) * n(1.38, 1.62), sq = n(0.62, 0.8); out.push({ ...at, r: size, squash: sq, y: top - size * sq * n(0.72, 0.84), fine: big ? 4 : 3 }) }
-    const round = Math.round((p.hx + p.hz) * (big ? 1.05 : 1.7))
-    for (let i = 0; i < round; i++) { const a = (i + r() * 0.8) / round * 6.283, size = n(0.55, 1.15) * Math.min(2.1, Math.max(0.75, Math.min(p.hx, p.hz) * 0.42)), at = place(Math.cos(a) * (p.hx + size * 0.18), Math.sin(a) * (p.hz + size * 0.18)); out.push({ ...at, r: size, squash: n(0.72, 0.98), y: top - size * n(0.62, 1.15), fine: 2 }) }
-  }
-  // It hangs off to one side. None of them hang straight.
-  const lean = r() * 6.28, lx = Math.cos(lean), lz = Math.sin(lean), body = isle.pads[0], many = big ? 11 : 4
-  for (let i = 0; i < many; i++) { const k = (i + 0.6) / many, size = Math.max(0.5, Math.min(body.hx, body.hz) * (0.72 - k * 0.5) * n(0.75, 1.15)), a = r() * 6.28, off = (1 - k) * Math.min(body.hx, body.hz) * 0.7; out.push({ x: Math.cos(a) * off + lx * k * body.hx * 0.45, z: Math.sin(a) * off + lz * k * body.hz * 0.45, r: size, squash: n(0.8, 1), y: -isle.deep * (0.3 + k * 0.75), fine: k < 0.5 && big ? 3 : 2 }) }
-  return out
-}
 const SHAPES = new Map<number, Float32Array>()
 const ballOf = (fine: number) => { let has = SHAPES.get(fine); if (!has) { const g = new IcosahedronGeometry(1, fine - 1); SHAPES.set(fine, has = g.getAttribute('position').array as Float32Array); g.dispose() } return has }
 /** Lumps on the lumps. Cheap, never repeats anywhere anybody could see it, and the same for everybody. */
@@ -60,7 +43,7 @@ export function moulded(groups: readonly { puffs: readonly Puff[]; x: number; y:
 /** Everything there is to stand on, in three lots, so that what is behind somebody is not being drawn */
 export function isleShapes() {
   const lots: Isle[][] = [[], [], []]; ISLES.forEach(i => lots[i.id === 'home' || i.id.startsWith('step') || i.id === 'jetty' ? 0 : i.x > 20 ? 1 : 2].push(i))
-  return lots.map(lot => moulded(lot.map(i => ({ puffs: puffsOf(i, 101 + ISLES.indexOf(i) * 17), x: i.x, y: i.top, z: i.z, pads: i.pads, seed: ISLES.indexOf(i) + 1 }))))
+  return lots.map(lot => moulded(lot.map(i => ({ puffs: puffsOf(i, puffSeed(ISLES.indexOf(i))), x: i.x, y: i.top, z: i.z, pads: i.pads, seed: ISLES.indexOf(i) + 1 }))))
 }
 /** Cloud that is only there to be looked at: banks of it a long way off, higher on one side than the other, with a gap where the sun gets in */
 export function farShape() {

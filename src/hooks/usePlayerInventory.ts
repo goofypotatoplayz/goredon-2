@@ -26,15 +26,15 @@ function loadGuest(): SavedProfile {
   if (!Number.isFinite(Number(saved.coins)) || Number(saved.coins) < 0) throw new Error('Your browser save could not be read. It has not been reset.')
   return { ...freshGuest(), level: undefined, ...saved, wardrobe: Array.isArray(saved.wardrobe) ? saved.wardrobe : [], equippedGear: Array.isArray(saved.equippedGear) ? saved.equippedGear : [], id: 'guest', userId: 'guest' }
 }
-type Kept = Pick<SavedProfile, 'wardrobe' | 'equippedClothes' | 'equippedGear' | 'earned' | 'monster' | 'level' | 'survived'>
+type Kept = Pick<SavedProfile, 'wardrobe' | 'equippedClothes' | 'equippedGear' | 'earned' | 'monster' | 'level' | 'survived' | 'rotted'>
 function loadWardrobe(userId: string): Kept {
   try {
     const saved = JSON.parse(localStorage.getItem(wardrobeKey(userId)) ?? '{}') as SavedProfile
-    return { wardrobe: Array.isArray(saved.wardrobe) ? saved.wardrobe : [], equippedClothes: saved.equippedClothes, equippedGear: Array.isArray(saved.equippedGear) ? saved.equippedGear : [], earned: Number(saved.earned) || 0, monster: saved.monster, level: Number(saved.level) || undefined, survived: saved.survived === true }
+    return { wardrobe: Array.isArray(saved.wardrobe) ? saved.wardrobe : [], equippedClothes: saved.equippedClothes, equippedGear: Array.isArray(saved.equippedGear) ? saved.equippedGear : [], earned: Number(saved.earned) || 0, monster: saved.monster, level: Number(saved.level) || undefined, survived: saved.survived === true, rotted: saved.rotted === true }
   } catch { return { wardrobe: [] } }
 }
-const saveWardrobe = (userId: string, { wardrobe, equippedClothes, equippedGear, earned, monster, level, survived }: Kept) =>
-  localStorage.setItem(wardrobeKey(userId), JSON.stringify({ wardrobe, equippedClothes, equippedGear, earned, monster, level, survived }))
+const saveWardrobe = (userId: string, { wardrobe, equippedClothes, equippedGear, earned, monster, level, survived, rotted }: Kept) =>
+  localStorage.setItem(wardrobeKey(userId), JSON.stringify({ wardrobe, equippedClothes, equippedGear, earned, monster, level, survived, rotted }))
 /** Every load works out what has been won so far, so a save from before levels were bought keeps whichever one it had got to */
 const counted = (save: SavedProfile): SavedProfile => ({ ...save, earned: earnedBy(save), level: levelOf(save) })
 async function loadSave(userId: string | null): Promise<SavedProfile | undefined> {
@@ -231,20 +231,22 @@ export function usePlayerInventory() {
     } catch (error) { sound(false); toast.error(error instanceof Error ? error.message : 'That did not save. Try again.') }
     finally { pending.current = false }
   }
-  /** They were still standing when the clock ran out. The first time that happens they get to keep what it did to them. */
-  async function survive() {
+  /** They were still standing when the clock ran out, or out on the ship for long enough. The first time that happens they get to keep what it did to them. */
+  async function win(flag: 'survived' | 'rotted', name: string, description: string) {
     while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
     pending.current = true
     try {
       const current = await loadSave(userId)
-      if (!current || current.survived) return
-      const updated: SavedProfile = { ...current, survived: true }
+      if (!current || current[flag]) return
+      const updated: SavedProfile = { ...current, [flag]: true }
       if (userId) saveWardrobe(userId, updated); else localStorage.setItem(SAVE_KEY, JSON.stringify(updated))
       queryClient.setQueryData(key, updated)
-      setTimeout(() => toast.success('BTM survivor is yours', { description: 'Half a face and one good arm. It is on your pegs, under Wear.', duration: 7000 }), 900)
+      setTimeout(() => toast.success(name, { description, duration: 7000 }), 900)
     } catch { toast.error('You lived, but this browser will not let me save it.') }
     finally { pending.current = false }
   }
+  const survive = () => win('survived', 'BTM survivor is yours', 'Half a face and one good arm. It is on your pegs, under Wear.')
+  const rot = () => win('rotted', 'Rot is yours', 'Five minutes out there, and it got into you. It is on your pegs, under Wear. It is free. Nobody would pay for it.')
   /** Which Monster to turn into. Refuses one that has not been reached. */
   async function chooseBeast(id: Beast) {
     if (!profile || authLoading) { toast.info('Still finding your things. Try again in a second.'); return }
@@ -316,5 +318,17 @@ export function usePlayerInventory() {
     try { await walletChange(undefined, dna); if (!quiet) toast.success(`${dna} DNA ${why}`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'That DNA did not save') }
   }
-  return { rank, levelUp, survive, beast, chooseBeast, earn, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, gear, plushieEquipped, bodyColor, setBodyColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt: beltMutation.mutateAsync, beltBusy: beltMutation.isPending, guns: new Set((profile?.wardrobe ?? []).filter(isShopGun)) as ReadonlySet<string>, purchaseItem: (item: InventoryItem, price: number) => walletChange({ item, price }), rewardDefeat, rewardChallenge }
+  /** DNA going into a box for somebody, or coming out of one. Nobody has earned it again, so none of it goes on the tally. */
+  async function post(dna: number) {
+    while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
+    pending.current = true
+    try {
+      const current = await loadSave(userId)
+      if (!current) throw new Error('Your save would not open.')
+      const coins = Number(current.coins) + (dna < 0 && isOwning() ? 0 : dna)
+      if (coins < 0) throw new Error('Not enough DNA.')
+      await bank(current, { coins, updatedAt: new Date().toISOString() }, 0)
+    } finally { pending.current = false }
+  }
+  return { rank, levelUp, survive, rot, post, beast, chooseBeast, earn, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, gear, plushieEquipped, bodyColor, setBodyColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt: beltMutation.mutateAsync, beltBusy: beltMutation.isPending, guns: new Set((profile?.wardrobe ?? []).filter(isShopGun)) as ReadonlySet<string>, purchaseItem: (item: InventoryItem, price: number) => walletChange({ item, price }), rewardDefeat, rewardChallenge }
 }

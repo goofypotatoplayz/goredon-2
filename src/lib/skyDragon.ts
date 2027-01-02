@@ -3,13 +3,13 @@ import { dice } from './cargoTextures'
 import { ridden } from './clouds'
 
 /**
- * WHAT COMES UP OUT OF THE CLOUDS. Every ten to twenty five minutes, or whenever somebody leans on B. It is where it is by the clock, so
+ * WHAT COMES UP OUT OF THE CLOUDS. Every three to seven minutes, or whenever somebody leans on B. It is where it is by the clock, so
  * once a game knows when it started and which one it is, it knows where every part of it is for the rest of the minute, and nobody has to say.
  * What it looks like is in components/StormDragon.tsx. Seconds and metres.
  */
 export const STORM = {
   /** Milliseconds between one and the next: no less than this, and no more */
-  soonest: 10 * 60_000, latest: 25 * 60_000,
+  soonest: 3 * 60_000, latest: 7 * 60_000,
   /** The sky goes over and it comes up; it is there to be got at; and if nobody has, it goes */
   gathers: 6, fight: 50, leaves: 6,
   /** So many goes at people, each of them this long all told, and this much of that spent throwing lightning about */

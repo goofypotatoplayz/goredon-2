@@ -80,11 +80,11 @@ describe('face paint', () => {
   })
   test('is asked for once, and only shown while it is being worn', () => {
     let wearing: string | undefined
-    const book = new FaceBook('me', () => wearing), frames = readFrames([png(), png(), png()])!, id = faceId(frames)
+    const book = new FaceBook('me', () => wearing), frames = readFrames([png(), png(), png()])!, id = faceId(frames), look = { eyes: 'og', mouth: 'drawn', frames } as const
     wearing = id
     expect(book.wants('them', id, 5000)).toBe(true); expect(book.wants('them', id, 5100)).toBe(false); expect(book.wants('them', undefined, 9000)).toBe(false)
     book.receive('them', { id, frames: ['nonsense'] }); expect(book.of('them')).toBeNull()
-    book.receive('them', { id, frames }); expect(book.of('them')).toEqual(frames); expect(book.wants('them', id, 99999)).toBe(false)
+    book.receive('them', { id, frames }); expect(book.of('them')).toEqual(look); expect(book.wants('them', id, 99999)).toBe(false)
     wearing = undefined; expect(book.of('them')).toBeNull()
   })
 })

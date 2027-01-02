@@ -1,3 +1,5 @@
+import { FACE_IDS, FACES, inkLines, inkMouth, isPreset, type PresetId } from './faces'
+
 /** Faces players draw for themselves: one picture for each thing a mouth does. */
 export const FACE_SIZE = 256
 export const FRAMES = ['quiet', 'talking', 'screaming'] as const
@@ -29,30 +31,51 @@ export function faceId(frames: FaceFrames): string {
 }
 export const isFaceId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-z]{1,8}$/.test(value)
 
+// ---- What somebody's face is made of --------------------------------------------------------------
+/** The mouth of one of the faces, or three pictures of one that they drew */
+export type MouthId = PresetId | 'drawn'
+/** Whose eyes, whose mouth, and whatever was painted round them. With no paint it is one of the faces everybody starts with. */
+export interface FaceLook { eyes: PresetId; mouth: MouthId; frames: FaceFrames | null }
+/** The eyes and the mouth, small enough to go out with everything else twenty times a second */
+export const lookCode = ({ eyes, mouth }: Pick<FaceLook, 'eyes' | 'mouth'>) => `${FACE_IDS.indexOf(eyes)}${mouth === 'drawn' ? 'd' : FACE_IDS.indexOf(mouth)}`
+export function readLook(code: unknown): Pick<FaceLook, 'eyes' | 'mouth'> | null {
+  if (typeof code !== 'string' || !/^[0-9][0-9d]$/.test(code)) return null
+  const eyes = FACE_IDS[Number(code[0])], mouth = code[1] === 'd' ? 'drawn' : FACE_IDS[Number(code[1])]
+  return eyes && mouth ? { eyes, mouth } : null
+}
+
 // ---- This player's own --------------------------------------------------------------------------
-const KEY = 'ap3x-face-v1'
-interface Mine { /** Wearing it, rather than the face they came with */ on: boolean; frames: FaceFrames | null; id: string | null }
+const KEY = 'ap3x-face-v2', OLD_KEY = 'ap3x-face-v1'
+interface Mine extends FaceLook { /** Wearing the paint, rather than the face that is under it */ on: boolean; id: string | null; look: FaceLook }
 let mine: Mine | null = null
 const listeners = new Set<() => void>()
-const NOTHING: Mine = { on: false, frames: null, id: null }
+const settle = (m: Omit<Mine, 'look' | 'id'>): Mine => { const on = m.on && !!m.frames; return { ...m, on, id: m.frames ? faceId(m.frames) : null, look: { eyes: m.eyes, mouth: m.mouth === 'drawn' && !on ? m.eyes : m.mouth, frames: on ? m.frames : null } } }
+const NOTHING = settle({ on: false, frames: null, eyes: 'og', mouth: 'og' })
+const keep = ({ on, frames, eyes, mouth }: Mine) => { try { localStorage.setItem(KEY, JSON.stringify({ on, eyes, mouth, frames })); return true } catch { return false } }
 function load(): Mine {
   if (typeof localStorage === 'undefined') return NOTHING
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { on?: unknown; frames?: unknown } | null, frames = readFrames(saved?.frames)
-    return frames ? { on: saved?.on === true, frames, id: faceId(frames) } : NOTHING
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { on?: unknown; frames?: unknown; eyes?: unknown; mouth?: unknown } | null
+    if (saved && isPreset(saved.eyes)) { const frames = readFrames(saved.frames); return settle({ on: saved.on === true, frames, eyes: saved.eyes, mouth: isPreset(saved.mouth) || saved.mouth === 'drawn' ? saved.mouth : saved.eyes }) }
+    // Somebody who painted one back when there was only the one face to paint over keeps it exactly as it was
+    const before = JSON.parse(localStorage.getItem(OLD_KEY) ?? 'null') as { on?: unknown; frames?: unknown } | null, frames = readFrames(before?.frames)
+    const made = before?.on === true && frames ? settle({ on: true, frames, eyes: 'og', mouth: 'drawn' }) : (face => settle({ on: false, frames, eyes: face, mouth: face }))(dealt(Math.random()))
+    keep(made); return made
   } catch { return NOTHING }
 }
+/** Which face somebody gets the first time they turn up. It is theirs after that, until they change it. */
+export const dealt = (roll: number): PresetId => FACE_IDS[Math.min(FACE_IDS.length - 1, Math.floor(roll * FACE_IDS.length))]
 export const myFace = {
   get: () => mine ??= load(),
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
-  /** What everybody sees, or null for the plain face */
-  worn: () => { const { on, frames } = myFace.get(); return on ? frames : null },
+  /** What everybody sees */
+  worn: (): FaceLook => myFace.get().look,
   /** Gives false when the browser would not keep it past this visit */
-  set(change: { on?: boolean; frames?: FaceFrames }): boolean {
-    const now = myFace.get(), frames = change.frames ?? now.frames
-    mine = { on: (change.on ?? now.on) && !!frames, frames, id: change.frames ? faceId(change.frames) : now.id }
+  set(change: Partial<Pick<Mine, 'on' | 'eyes' | 'mouth'>> & { frames?: FaceFrames }): boolean {
+    const now = myFace.get()
+    mine = settle({ on: change.on ?? now.on, frames: change.frames ?? now.frames, eyes: change.eyes ?? now.eyes, mouth: change.mouth ?? now.mouth })
     listeners.forEach(listener => listener())
-    try { localStorage.setItem(KEY, JSON.stringify({ on: mine.on, frames })); return true } catch { return false }
+    return keep(mine)
   },
 }
 
@@ -62,22 +85,11 @@ type Pen = CanvasRenderingContext2D
 export const EYE = { x: 0.28, y: 0.12, r: 0.265, white: 0.246, pupil: 0.042 } as const
 /** Everyone blinks together, for a moment every two seconds. `t` is in seconds. */
 export const isBlinking = (t: number) => t % 2 < 0.14
-/** The eyes as they sit over a picture, for wherever one is painted on something flat */
-export function drawEyes(pen: Pen) {
-  const mid = FACE_SIZE / 2, unit = mid / Math.sin(FACE_REACH)
-  for (const side of [-1, 1]) for (const [colour, r] of [['#090909', EYE.r], ['#ffffff', EYE.white], ['#090909', EYE.pupil]] as const) {
-    // They turn a little way round the head, which narrows them
-    pen.fillStyle = colour; pen.beginPath(); pen.ellipse(mid + side * unit * EYE.x, mid - unit * EYE.y, unit * r * 0.96, unit * r, 0, 0, Math.PI * 2); pen.fill()
-  }
-}
+/** Dots to the radius of a head, on a picture of a face */
+export const FACE_UNIT = FACE_SIZE / 2 / Math.sin(FACE_REACH)
+/** How far open a mouth is in each of the three pictures, for starting them off */
+const OPEN = [0, 0.45, 1] as const
 export const LIDS = '/images/faces/lids.png'
-/** What everybody starts from: the face the crew has always had, shut, talking and shouting, drawn for the head it goes on. */
-const STARTERS = FRAMES.map(frame => `/images/faces/${frame}.png`)
-let starters: Promise<HTMLImageElement[]> | null = null
-const loadStarters = () => starters ??= Promise.all(STARTERS.map(address => new Promise<HTMLImageElement>((done, failed) => {
-  const image = new Image()
-  image.onload = () => done(image); image.onerror = failed; image.src = address
-}))).catch(error => { starters = null; throw error })
 
 /** Pours a colour into everything joined to one spot that looks like it. `rgba` is written straight in, so 0 alpha rubs out. */
 export function pour(data: Uint8ClampedArray, wide: number, tall: number, x: number, y: number, rgba: readonly [number, number, number, number], slack = 60) {
@@ -101,36 +113,42 @@ export function pour(data: Uint8ClampedArray, wide: number, tall: number, x: num
 export type Tool = 'brush' | 'eraser' | 'fill'
 export const PALETTE = ['#090909', '#ffffff', '#ff2233', '#ff8800', '#ffd700', '#39c614', '#05cdff', '#2b4bff', '#9b3cf0', '#ff4fa0', '#7a4a26', '#f2b48c'] as const
 const DEEPEST = 24
+interface Step { frame: number; eyes: PresetId; mouth: MouthId; painted: boolean; pictures: (ImageData | null)[] }
 
-/** The table faces are painted at. The page and the headset both draw through it, on the same three pictures. */
+/** The table faces are painted at. The page and the headset both draw through it, on the same pictures. */
 export class FaceStudio {
   readonly canvases = FRAMES.map(() => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = FACE_SIZE; return canvas })
   frame = 0
   tool: Tool = 'brush'
   color: string = PALETTE[0]
   size = 12
+  /** Whose eyes are in it, and whose mouth */
+  eyes: PresetId
+  mouth: MouthId
+  /** Anything on it that was not there when it was handed over */
+  painted = false
   /** Goes up whenever a picture changes, for whoever is showing it */
   version = 0
   private last: { x: number; y: number } | null = null
-  private before: { frame: number; picture: ImageData }[] = []
+  private before: Step[] = []
   private listeners = new Set<() => void>()
   /** Settles once whatever was saved last time is back on the table */
   readonly ready: Promise<void>
 
-  private originals: HTMLImageElement[] = []
-
-  constructor(saved: FaceFrames | null) {
-    const originals = loadStarters().then(images => { this.originals = images }).catch(() => { /* Then they start from bare skin */ })
-    this.ready = (saved
-      ? Promise.all(saved.map((address, i) => new Promise<void>(done => {
-        const image = new Image()
-        image.onload = () => { this.lay(i, image); done() }
-        image.onerror = () => done()
-        image.src = address
-      }))).then(() => originals)
-      // Anything painted in the moment before they arrive is left alone
-      : originals.then(() => this.originals.forEach((image, i) => { if (!this.before.some(step => step.frame === i)) this.lay(i, image) }))
-    ).then(() => this.changed())
+  constructor(saved: FaceLook) {
+    this.eyes = saved.eyes; this.mouth = saved.mouth; this.painted = !!saved.frames
+    if (!saved.frames) { this.canvases.forEach((_, i) => this.ink(i)); this.ready = Promise.resolve(); return }
+    this.ready = Promise.all(saved.frames.map((address, i) => new Promise<void>(done => {
+      const image = new Image()
+      image.onload = () => { this.lay(i, image); done() }
+      image.onerror = () => done()
+      image.src = address
+    }))).then(() => this.changed())
+  }
+  /** Everything about a face that is only a drawing: all of it but the eyes, and but the mouth, if that is going to move */
+  private ink(frame: number) {
+    const pen = this.pen(frame), face = FACES[this.eyes]; pen.clearRect(0, 0, FACE_SIZE, FACE_SIZE); inkLines(pen, face.marks, face.thick, FACE_SIZE / 2, FACE_UNIT)
+    if (this.mouth === 'drawn') inkMouth(pen, face, OPEN[frame], FACE_SIZE / 2, FACE_UNIT)
   }
   private lay(frame: number, picture: CanvasImageSource) { const pen = this.pen(frame); pen.clearRect(0, 0, FACE_SIZE, FACE_SIZE); pen.drawImage(picture, 0, 0, FACE_SIZE, FACE_SIZE) }
   private pen(frame = this.frame) { return this.canvases[frame].getContext('2d', { willReadFrequently: true })! }
@@ -138,13 +156,27 @@ export class FaceStudio {
   getVersion = () => this.version
   private changed() { this.version++; this.listeners.forEach(listener => listener()) }
   set(change: Partial<Pick<FaceStudio, 'frame' | 'tool' | 'color' | 'size'>>) { this.lift(); Object.assign(this, change); this.changed() }
-  private remember() { this.before.push({ frame: this.frame, picture: this.pen().getImageData(0, 0, FACE_SIZE, FACE_SIZE) }); if (this.before.length > DEEPEST) this.before.shift() }
+  private remember(all = false) {
+    this.before.push({ frame: this.frame, eyes: this.eyes, mouth: this.mouth, painted: this.painted, pictures: this.canvases.map((_, i) => all || i === this.frame ? this.pen(i).getImageData(0, 0, FACE_SIZE, FACE_SIZE) : null) })
+    if (this.before.length > DEEPEST) this.before.shift()
+  }
   get canUndo() { return this.before.length > 0 }
+  /** One of the faces everybody starts with, on a clean head */
+  pick(face: PresetId) { this.lift(); this.remember(true); this.eyes = face; this.mouth = face; this.frame = 0; this.painted = false; this.canvases.forEach((_, i) => this.ink(i)); this.changed() }
+  /** A mouth that moves by itself, or three that do not and are theirs to draw */
+  setMouth(mouth: MouthId) {
+    if (mouth === this.mouth) return
+    this.lift(); this.remember(true); const was = this.mouth; this.mouth = mouth; this.frame = 0
+    if (!this.painted) { this.canvases.forEach((_, i) => this.ink(i)); this.painted = mouth === 'drawn' }
+    // All three start from the one they have been painting, with the mouth it had put in
+    else if (mouth === 'drawn') for (const i of [2, 1, 0]) { if (i) this.lay(i, this.canvases[0]); inkMouth(this.pen(i), FACES[was === 'drawn' ? this.eyes : was], OPEN[i], FACE_SIZE / 2, FACE_UNIT) }
+    this.changed()
+  }
 
   /** Puts the brush down, or drags it on from where it was. Pixels from the top left. */
   touch(x: number, y: number) {
     const pen = this.pen(), first = !this.last
-    if (first) this.remember()
+    if (first) { this.remember(); this.painted = true }
     else if (this.tool === 'fill') return // Once per press
     if (this.tool === 'fill') {
       const picture = pen.getImageData(0, 0, FACE_SIZE, FACE_SIZE), n = parseInt(this.color.slice(1), 16)
@@ -158,15 +190,20 @@ export class FaceStudio {
     this.last = { x, y }; this.changed()
   }
   lift() { this.last = null }
-  undo() { const step = this.before.pop(); if (!step) return; this.frame = step.frame; this.pen().putImageData(step.picture, 0, 0); this.last = null; this.changed() }
+  undo() {
+    const step = this.before.pop(); if (!step) return
+    this.frame = step.frame; this.eyes = step.eyes; this.mouth = step.mouth; this.painted = step.painted; step.pictures.forEach((picture, i) => { if (picture) this.pen(i).putImageData(picture, 0, 0) }); this.last = null; this.changed()
+  }
   /** Bare skin */
-  wipe() { this.remember(); this.pen().clearRect(0, 0, FACE_SIZE, FACE_SIZE); this.changed() }
-  /** Back to the face this frame came with */
-  restore() { const image = this.originals[this.frame]; if (!image) return; this.remember(); this.lay(this.frame, image); this.changed() }
+  wipe() { this.remember(); this.painted = true; this.pen().clearRect(0, 0, FACE_SIZE, FACE_SIZE); this.changed() }
+  /** Back to how this one was drawn to begin with */
+  restore() { this.remember(); this.ink(this.frame); if (this.mouth !== 'drawn') this.painted = false; this.changed() }
   /** Starts this frame from another one, so markings only need drawing once */
-  copyFrom(frame: number) { if (frame === this.frame) return; this.remember(); this.lay(this.frame, this.canvases[frame]); this.changed() }
-  frames(): FaceFrames { const [quiet, talking, screaming] = this.canvases.map(canvas => canvas.toDataURL('image/png')); return [quiet, talking, screaming] }
+  copyFrom(frame: number) { if (frame === this.frame) return; this.remember(); this.painted = true; this.lay(this.frame, this.canvases[frame]); this.changed() }
+  /** With a mouth of its own there is only the one picture, and it does for all three */
+  frames(): FaceFrames { const live = this.mouth !== 'drawn', [quiet, talking, screaming] = this.canvases.map((canvas, i) => live && i ? '' : canvas.toDataURL('image/png')); return live ? [quiet, quiet, quiet] : [quiet, talking, screaming] }
+  look(): FaceLook { return { eyes: this.eyes, mouth: this.mouth, frames: this.painted ? this.frames() : null } }
 }
 let studio: FaceStudio | null = null
 /** One table for the whole visit, so half a face is still there after closing the menu */
-export const faceStudio = () => studio ??= new FaceStudio(myFace.get().frames)
+export const faceStudio = () => studio ??= new FaceStudio(myFace.get().look)

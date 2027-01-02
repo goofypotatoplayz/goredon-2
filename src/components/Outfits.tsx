@@ -4,6 +4,7 @@ import { bodyReach, cloth, FULL, shape } from '@/lib/cloth'
 import { dice } from '@/lib/cargoTextures'
 import type { Outfit } from '@/lib/cosmetics'
 import { Pix } from '@/lib/pixels'
+import { dragonhide, raining, RotSkin, SkyLimb, SkySleeve } from './SkyWear'
 import { WaiterLimb } from './WaitersSuit'
 import { BloodySkin, type Wounds } from './Gore'
 
@@ -77,6 +78,9 @@ export const suiting = () => suitCloth ??= new MeshStandardMaterial({ ...matte, 
 /** Whatever somebody is covered in: paint, unless they have the sky on, and gloves if they are in a space suit. Goes inside a mesh. */
 export function Skin({ outfit, part, color, glow = 0, metalness = 0, roughness = 1, wounds, trickles, spread }: { /** Somewhere for it to soak through from, on anything that is only paint */ wounds?: Wounds; trickles?: number; spread?: number; outfit?: Outfit; /** `cloth` is whatever they are wearing over it */ part?: 'hand' | 'cloth'; color: string; glow?: number; metalness?: number; roughness?: number }) {
   if (outfit === 'galaxy') return <primitive object={galaxy()} attach="material" />
+  if (outfit === 'rot') return <RotSkin color={color} glow={glow} />
+  if (part === 'cloth' && (outfit === 'raincoat' || outfit === 'dragonoutfit')) return <primitive object={outfit === 'raincoat' ? raining() : dragonhide()} attach="material" />
+  if (part === 'hand' && outfit === 'dragonoutfit') return <primitive object={dragonhide()} attach="material" />
   if (part && outfit === 'astronaut') return <primitive object={part === 'cloth' ? suiting() : gloves()} attach="material" />
   if (part === 'cloth' && outfit === 'hawaiian') return <primitive object={shirting()} attach="material" />
   if (wounds) return <BloodySkin color={color} wounds={wounds} trickles={trickles} spread={spread} metalness={metalness} roughness={roughness} glow={glow} />
@@ -88,12 +92,16 @@ export const Glove = ({ outfit, color }: { outfit?: Outfit; color: string }) => 
 
 /** Goes round an arm that is one metre long and stretched to fit. Short on a shirt, all the way down in a suit. */
 export function LimbWear({ outfit, part, top, bottom }: { outfit?: Outfit; part: 'upper' | 'fore'; top: number; bottom: number }) {
+  if (outfit === 'raincoat' || outfit === 'dragonoutfit') return <SkyLimb outfit={outfit} top={top} bottom={bottom} />
   if (outfit === 'waitersuit') return <WaiterLimb part={part} top={top} bottom={bottom} />
   if (outfit === 'astronaut') return <mesh raycast={nothing}><cylinderGeometry args={[top * 1.42, bottom * 1.42, 0.98, 9]} /><primitive object={suiting()} attach="material" />{[-0.3, 0.05, 0.36].map(y => <mesh key={y} position={[0, y, 0]} raycast={nothing}><cylinderGeometry args={[top * 1.56, top * 1.56, 0.12, 9]} /><primitive object={suiting()} attach="material" /></mesh>)}</mesh>
   return outfit === 'hawaiian' && part === 'upper' ? <mesh raycast={nothing}><cylinderGeometry args={[top * 1.36, bottom * 1.3, 1.02, 10]} /><primitive object={shirting()} attach="material" /></mesh> : null
 }
-/** One arm of either of them, hung on the avatar's own moving arm. `side` is -1 or 1. */
-export function Sleeve({ outfit, side, short = false }: { outfit: 'hawaiian' | 'astronaut'; side: number; /** Only as far as the elbow */ short?: boolean }) {
+export type Sleeved = 'hawaiian' | 'astronaut' | 'raincoat' | 'dragonoutfit'
+export const isSleeved = (outfit: Outfit | undefined): outfit is Sleeved => outfit === 'hawaiian' || outfit === 'astronaut' || outfit === 'raincoat' || outfit === 'dragonoutfit'
+/** One arm of any of them, hung on the avatar's own moving arm. `side` is -1 or 1. */
+export function Sleeve({ outfit, side, short = false }: { outfit: Sleeved; side: number; /** Only as far as the elbow */ short?: boolean }) {
+  if (outfit === 'raincoat' || outfit === 'dragonoutfit') return <SkySleeve outfit={outfit} side={side} short={short} />
   if (outfit === 'hawaiian') return <group>
     <mesh raycast={nothing}><sphereGeometry args={[0.176, 10, 8]} /><primitive object={shirting()} attach="material" /></mesh>
     <mesh position={[side * 0.026, -0.17, 0]} raycast={nothing}><cylinderGeometry args={[0.17, 0.205, 0.32, 12, 1, true]} /><primitive object={shirting()} attach="material" /></mesh>
