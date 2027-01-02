@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { Vector3 } from 'three'
-import { useBelt } from '@/hooks/useBeltItems'
 import { parkHeight, houses } from '@/lib/parkWorld'
 import { playEatAppleSound } from '@/lib/parkAudioEffects'
 import { toast } from 'sonner'
@@ -30,8 +29,6 @@ interface CabinApple {
 }
 
 export function ParkItems({ player, active, onHeal }: ParkItemsProps) {
-  const belt = useBelt()
-
   // 14 grabbable rocks scattered across park paths and scenic clearings
   const initialRocks = useMemo<GroundItem[]>(() => {
     const coords = [
@@ -112,10 +109,8 @@ export function ParkItems({ player, active, onHeal }: ParkItemsProps) {
       toast.info(`Walk closer to pick up ${item.type}`)
       return
     }
-    const success = belt.addItem?.(item.type)
-    if (success) {
-      setCollectedItems(prev => new Set(prev).add(item.id))
-    }
+    // The belt has no slot for a rock or a twig, so picking one up only takes it off the ground
+    setCollectedItems(prev => new Set(prev).add(item.id))
   }
 
   const handleInteractApple = (apple: CabinApple) => {

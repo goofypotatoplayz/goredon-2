@@ -4,6 +4,7 @@ import type { Switch, ThingKind, ThingNews } from './playNews'
 import { CHUTES, DAY, gangway, HALL, hallLight, line, lounge, roofAt, shell, SIGNS, wreckage } from './sandHall'
 import { Bay, INK, type Pair, type V } from './sandKit'
 import type { Solid } from './solids'
+import { inWhite, WHITE_LIGHT, whiteRoom } from './whiteRoom'
 
 /**
  * THE SANDBOX. Bay 4 of the ship: a hangar with a button for everything. There is no clock, and nobody stays dead. There is a
@@ -18,7 +19,7 @@ type Triple = V
 export const NOON = DAY
 
 const yard = new Bay(SANDBOX.x, SANDBOX.z), H = SANDBOX.half
-shell(yard); line(yard); lounge(yard); gangway(yard); wreckage(yard)
+shell(yard); line(yard); lounge(yard); gangway(yard); wreckage(yard); whiteRoom(yard)
 
 // ---- The line ---------------------------------------------------------------------------------------
 /** Where it is, along the world's own z */
@@ -152,12 +153,12 @@ export const SANDBOX_BREAK = { at: [SANDBOX.x + 6.6, 0, SANDBOX.z - 33.3] as con
 
 // ---- What is switched on ------------------------------------------------------------------------------
 /** What each lever in the place is set to, and when it was last moved. The same for everybody in it. */
-export const levers = { on: { free: false, press: false, saws: false, fan: false, war: false, lane: true } as Record<Switch, boolean>, since: { free: -1e9, press: -1e9, saws: -1e9, fan: -1e9, war: -1e9, lane: -1e9 } as Record<Switch, number>, revision: 0, listeners: new Set<() => void>(), subscribe(l: () => void) { levers.listeners.add(l); return () => { levers.listeners.delete(l) } } }
+export const levers = { on: { free: false, press: false, saws: false, fan: false, war: false, lane: true, hose: false } as Record<Switch, boolean>, since: { free: -1e9, press: -1e9, saws: -1e9, fan: -1e9, war: -1e9, lane: -1e9, hose: -1e9 } as Record<Switch, number>, revision: 0, listeners: new Set<() => void>(), subscribe(l: () => void) { levers.listeners.add(l); return () => { levers.listeners.delete(l) } } }
 export function throwLever(which: Switch, on: boolean, now: number) { levers.on[which] = on; levers.since[which] = now; levers.revision++; levers.listeners.forEach(l => l()) }
 export function resetLevers() { for (const which of Object.keys(levers.on) as Switch[]) { levers.on[which] = which === 'lane'; levers.since[which] = -1e9 } levers.revision++; levers.listeners.forEach(l => l()) }
 /** What it does to all of that when the war comes over */
 export const SIREN: Triple = [0.62, 0.3, 0.24]
-export const sandboxLight = (x: number, y: number, z: number, out: Color) => { hallLight(yard, x - SANDBOX.x, y, z - SANDBOX.z, null, out); if (levers.on.war) { out.r *= SIREN[0]; out.g *= SIREN[1]; out.b *= SIREN[2] } return out }
+export const sandboxLight = (x: number, y: number, z: number, out: Color) => { if (inWhite(x - SANDBOX.x, y, z - SANDBOX.z)) return out.setRGB(...WHITE_LIGHT); hallLight(yard, x - SANDBOX.x, y, z - SANDBOX.z, null, out); if (levers.on.war) { out.r *= SIREN[0]; out.g *= SIREN[1]; out.b *= SIREN[2] } return out }
 
 export type Trap = 'press' | 'grinder' | 'saw'
 /** Whatever has just got hold of something this wide and this tall, standing with its feet here */

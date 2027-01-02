@@ -5,6 +5,7 @@ import { readMini, type MiniPlay } from './colossal'
 import { readNutNews, type NutNews } from './nutNews'
 import { readManorNews, type ManorNews } from './manorNews'
 import { readWaveNews, type WaveNews } from './shades'
+import { readSkyNews, type SkyNews } from './skyNews'
 import { isPart, type Part } from './duel'
 import { readCupNews, type CupNews } from './lastCall'
 import { STATIONS } from './radio'
@@ -17,7 +18,7 @@ import { isNut, whose, type Victim } from './whose'
  * every other game does the same sums, and whoever did it says where it ended up.
  */
 export type Quad = [number, number, number, number]
-export const THINGS = ['cup', 'brick', 'spanner', 'can', 'plank', 'bottle', 'tin', 'crate', 'barrel', 'shell', 'boomer', 'fries', 'burger', 'soda', 'tray', 'standee', 'body', 'gordon', 'head', 'arm', 'saw', 'claw', 'shotgun', 'hook', 'glove', 'longarm', 'longleg', /** A player's, with the player still in it */ 'noggin'] as const
+export const THINGS = ['cup', 'brick', 'spanner', 'can', 'plank', 'bottle', 'tin', 'crate', 'barrel', 'shell', 'boomer', 'fries', 'burger', 'soda', 'tray', 'standee', 'body', 'gordon', 'head', 'arm', 'saw', 'claw', 'shotgun', 'hook', 'glove', 'longarm', 'longleg', 'wing', /** A player's, with the player still in it */ 'noggin'] as const
 export type ThingKind = typeof THINGS[number]
 export interface ThingNews { id: string; kind: ThingKind; at: Triple; turn: Quad; going: Triple; spin: Triple; /** Whose it was, if it was anybody's */ colour?: string; outfit?: Outfit; torn?: Torn; /** Black, and still smoking */ burnt?: boolean; /** Has not hit the floor, or anything else, since it was made */ live?: boolean; /** On a Gordon: what it does while it is up */ walks?: 'about' | 'lane'; /** On an arm, or a player's head: which of them it belongs to */ who?: string; /** In Colossal: off somebody a tenth of the size */ wee?: true; /** The very one that came off something: ./whose.ts */ cut?: string; /** How much of them has been left on a wall, 0 to 1 */ raw?: number }
 /** Two hands, the two extra ones, a loose arm holding itself up, and whatever that has hold of */
@@ -25,7 +26,7 @@ export type Grip = 0 | 1 | 2 | 3 | 4 | 5
 export interface Trophy { hook: number; limb: 'saw' | 'claw' | 'shotgun' | 'hook' | 'glove'; /** Who put it there */ by: string }
 export const HOOK_COUNT = 6, TROPHY_LIMBS = ['saw', 'claw', 'shotgun', 'hook', 'glove'] as const, LIMB_NEWS = ['off', 'on', 'head', 'neck', 'twist', 'hung'] as const
 export type BobNews = [id: string, x: number, y: number, z: number, yaw: number, pace: number, mood: Mood]
-export const SWITCHES = ['free', 'press', 'saws', 'fan', 'war', 'lane'] as const
+export const SWITCHES = ['free', 'press', 'saws', 'fan', 'war', 'lane', /** Washes the white room down. It does not stay on. */ 'hose'] as const
 export type Switch = typeof SWITCHES[number]
 export type Play =
   | CupNews
@@ -103,6 +104,8 @@ export type Play =
   /** Something in the castle that moves, moved; and what the Guard has got under the floor */
   | ManorNews
   | WaveNews
+  /** Storms, and crows (lib/skyNews.ts) */
+  | SkyNews
   /** Everything that only happens in Colossal (lib/colossal.ts) */
   | MiniPlay
 
@@ -130,6 +133,7 @@ export function readPlay(value: unknown): Play | null {
     case 'nut': return readNutNews(v)
     case 'manor': return readManorNews(v)
     case 'wave': return readWaveNews(v)
+    case 'sky': return readSkyNews(v)
     case 'prank': return { kind: 'prank' }
     case 'fx': return ['blast', 'dry', 'open', 'home', 'sparks', 'twirl', 'reload'].includes(v.what as string) && three(v.at) && three(v.aim, 2) ? { kind: 'fx', what: v.what as 'blast', at: v.at, aim: v.aim } : null
     case 'slug': return Array.isArray(v.path) && v.path.length > 1 && v.path.length <= SLUG.bounces + 2 && v.path.every((p): p is Triple => three(p, 2000)) && lengthOf(v.path) <= SLUG.reach + 1 ? { kind: 'slug', path: v.path } : null

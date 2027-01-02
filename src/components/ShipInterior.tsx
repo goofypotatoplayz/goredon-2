@@ -1,3 +1,5 @@
+import { Hangings } from './Hangings'
+import { ruined, RUINS } from '@/lib/ruin'
 import { Text, FONTS } from './GameText'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -111,20 +113,21 @@ export function ShipInterior() {
   const deck = useMemo(buildDeck, []), trail = useMemo(buildTrail, [])
   const shell = useMemo(() => ({ floor: slab(18, 0.22, 34, 2), ceiling: slab(18, 0.2, 34, 3), end: slab(18, 8, 0.2, 3.2), band: slab(0.2, 2.6, 34, 3.2), pier: slab(0.2, 2.8, 2, 3.2), corner: slab(0.2, 2.8, 3, 3.2) }), [])
   useEffect(() => () => { Object.values(sheets).forEach((t: Texture) => t.dispose()); Object.values(deck).forEach(g => g.dispose()); Object.values(shell).forEach(g => g.dispose()) }, [sheets, deck, shell])
-  const wall = <meshStandardMaterial map={sheets.wall} bumpMap={sheets.wall} bumpScale={1.4} color="#e2c69a" metalness={0.3} roughness={0.7} />
+  const wall = <meshStandardMaterial ref={ruined(RUINS.ship)} map={sheets.wall} bumpMap={sheets.wall} bumpScale={1.4} color="#fbe2b8" metalness={0.3} roughness={0.7} />
   return (
     <>
-      <mesh geometry={shell.floor} position={[0, -0.11, -1]} receiveShadow><meshStandardMaterial map={sheets.floor} bumpMap={sheets.floor} bumpScale={1.2} color="#dcd0b4" roughness={0.62} metalness={0.35} /></mesh>
-      <mesh geometry={shell.ceiling} position={[0, 7.9, -1]}><meshStandardMaterial map={sheets.ceiling} color="#d2c6a8" metalness={0.25} roughness={0.8} /></mesh>
+      <mesh geometry={shell.floor} position={[0, -0.11, -1]} receiveShadow><meshStandardMaterial ref={ruined(RUINS.ship)} map={sheets.floor} bumpMap={sheets.floor} bumpScale={1.2} color="#fff2d4" roughness={0.6} metalness={0.35} /></mesh>
+      <mesh geometry={shell.ceiling} position={[0, 7.9, -1]}><meshStandardMaterial ref={ruined(RUINS.ship)} map={sheets.ceiling} color="#d2c6a8" metalness={0.25} roughness={0.8} /></mesh>
       {[-18, 16].map(z => <mesh key={z} geometry={shell.end} position={[0, 4, z]}>{wall}</mesh>)}
       {[-1, 1].map(side => <group key={side}>
         {[1.3, 6.7].map(y => <mesh key={y} geometry={shell.band} position={[side * 8.95, y, -1]}>{wall}</mesh>)}
         {[-16.5, -10, -4, 2, 8, 14.5].map((z, i) => <mesh key={z} geometry={i === 0 || i === 5 ? shell.corner : shell.pier} position={[side * 8.95, 4, z]}>{wall}</mesh>)}
         {[-13, -7, -1, 5, 11].map(z => <mesh key={z} position={[side * 8.85, 4, z]}><boxGeometry args={[0.035, 2.8, 4]} /><meshStandardMaterial color="#9fb0a6" transparent opacity={0.1} roughness={0.15} metalness={0.3} depthWrite={false} /></mesh>)}
       </group>)}
-      <mesh geometry={deck.solid} castShadow receiveShadow><meshStandardMaterial map={sheets.wear} vertexColors metalness={0.4} roughness={0.62} /></mesh>
+      <mesh geometry={deck.solid} castShadow receiveShadow><meshStandardMaterial ref={ruined(RUINS.ship)} map={sheets.wear} vertexColors metalness={0.4} roughness={0.62} /></mesh>
       <mesh geometry={deck.glow}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
       <Stains spots={trail} />
+      <Hangings where="ship" />
       <SmokeBreak {...BREAKS.ship} />
       <Story marks={NOTES} />
 

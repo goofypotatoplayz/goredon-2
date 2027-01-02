@@ -21,7 +21,7 @@ import { beating } from '@/lib/beating'
 import { bobLook } from '@/lib/bob'
 import { burst, smoke, sparks } from '@/lib/burstsOf'
 import { carry, GRAB } from '@/lib/carry'
-import { loose } from '@/lib/loose'
+import { loose, hollow } from '@/lib/loose'
 import { pushed } from '@/lib/moved'
 import { brief, type Play } from '@/lib/playNews'
 import { beatDummy, dropHead, holding, hurtDummy, isDummy, maimDummy, layOut, shootDummy, shotThings } from '@/lib/looseWork'
@@ -771,11 +771,11 @@ export function MallPlay({ sandbox = false, racking, active, controllers, finger
     slugging(dt)
     // ---- Somebody in one hand, and a wall. Whichever way it drags them, some of them stays behind.
     for (const hand of [0, 1] as const) {
-      const hold = x.holds[hand], loosely = holding(hand), id = !hunting ? null : inHand(hand) ?? (loosely?.kind === 'body' ? loosely.id : hold && !isDummy(hold.id) ? hold.id : null), bob = id ? loose.things.get(id) ?? null : null
+      const hold = x.holds[hand], loosely = holding(hand), /** In the sandbox anybody can do it, as long as it is to somebody who does not mind */ id = !hunting ? sandbox && loosely && hollow(loosely.kind) ? loosely.id : null : inHand(hand) ?? (loosely?.kind === 'body' ? loosely.id : hold && !isDummy(hold.id) ? hold.id : null), bob = id ? loose.things.get(id) ?? null : null
       const scrape = hand && id && id === (inHand(0) ?? x.holds[0]?.id) ? null : x.grind[hand].step(now, bob && bob.raw >= 1 ? null : id, bob ? bob.at : id ? chestOf(id) : null, mallContact); if (!scrape || !id) continue
       const raw = bob ? Math.min(1, bob.raw + scrape.metres / TO_BONE) : Math.min(0.99, (vrMultiplayer.players.get(id)?.hunt?.raw ?? 0) + scrape.metres / TO_BONE), play: Play = { kind: 'grind', id, from: brief(scrape.from), to: brief(scrape.to), facing: brief(scrape.facing), raw: Math.round(raw * 1000) / 1000 }
       loose.hear(me, play); hearing.current(me, play); vrMultiplayer.play(play); if (!bob) tell(id, 'grind', 'torso', hand, scrape.metres / SCRAPES.most)
-      buzz(hand ? 'right' : 'left', 0.45 + Math.min(0.5, scrape.metres), 110); jolt(0.06 + scrape.metres * 0.1); if (now - x.scraped > 1500) { x.scraped = now; playSnarlSound(0.45) }
+      buzz(hand ? 'right' : 'left', 0.45 + Math.min(0.5, scrape.metres), 110); jolt(0.06 + scrape.metres * 0.1); if (hunting && now - x.scraped > 1500) { x.scraped = now; playSnarlSound(0.45) }
     }
     mallRun.drag = (gantry && mallRun.coil.some(arm => arm.wound > 0.5) ? 0.72 : 1) * mallRun.slowed
     mallRun.busy[0] = !!x.holds[0] || !!x.hooked[0] || towing && mallRun.tow[0].out || gunner && mallRun.gun.gripped || gantry && mallRun.coil[0].wound > 0.4 || coil && mallRun.coil[0].out; mallRun.busy[1] = !!x.holds[1] || !!x.hooked[1] || towing && mallRun.tow[1].out || gunner || outlaw || dredge || sawing || molten && mallRun.hot > 0.3 || gantry && mallRun.coil[1].wound > 0.4 || coil && mallRun.coil[1].out

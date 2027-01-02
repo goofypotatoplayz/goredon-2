@@ -12,7 +12,7 @@ import { readPlay, type Play } from '../src/lib/playNews'
 import { scaled } from '../src/lib/roomMetres'
 
 const EYES = new Vector3(0, 1.6, 0), AHEAD = new Quaternion(), GOING = new Vector3(0, 1, 2)
-const MAPS = ['ship', 'cargo', 'mall', 'sandbox', 'lastcall', 'colossal', 'challenge-easy', 'challenge-hard', 'challenge-impossible'] as const
+const MAPS = ['ship', 'cargo', 'mall', 'sandbox', 'lastcall', 'colossal', 'clouds', 'challenge-easy', 'challenge-hard', 'challenge-impossible'] as const
 const settle = (map: typeof MAPS[number], seconds = 8) => { for (let t = 0; t < seconds; t += 1 / 60) loose.step(1 / 60, groundOf(map), () => null, () => {}) }
 beforeEach(() => { colossal.resize(false, 0); loose.empty(); limbs.whole(); limbs.here = true; limbs.outUntil = 0; limbs.bare = 0 })
 afterEach(() => { colossal.resize(false, 0); colossal.grew = () => {}; colossal.off = 0; limbs.whole(); limbs.bare = 0; loose.empty() })
@@ -23,7 +23,7 @@ describe('their own, on any map', () => {
     settle(map, 3); for (const one of [arm, head]) expect(Number.isFinite(one.at.length())).toBe(true)
     expect(plugIn(arm, 0, EYES, GOING)).toBe(true); expect(limbs.arms[0]).toBe('own'); headOn(EYES, false); expect(limbs.head).toBeNull(); tidyUp()
   })
-  test('only the maps with monsters on them have anybody to use a monster arm on', () => { expect(MAPS.filter(fights)).toEqual(['ship', 'cargo', 'mall', 'sandbox']) })
+  test('only the maps with something on them that fights back have anybody to use a monster arm on', () => { expect(MAPS.filter(fights)).toEqual(['ship', 'cargo', 'mall', 'sandbox', 'clouds']) })
   test('nobody pulls off the only arm they have got, even if something else had the other', () => { expect(limbs.canLose(0)).toBe(true); limbs.bare = 1; expect(limbs.has(0)).toBe(false); expect(limbs.has(1)).toBe(true); expect(limbs.canLose(0)).toBe(false); expect(limbs.canLose(1)).toBe(false); expect(limbs.flat).toBe(1); limbs.bare = 2; expect(limbs.flat).toBe(0) })
   test('what lands on the table stays on the table', () => { const floor = groundOf('lastcall').floor; expect(floor(new Vector3(0, TABLE.top + 0.3, 0))).toBe(TABLE.top); expect(floor(new Vector3(0, 0.2, 0))).toBe(0); expect(floor(new Vector3(9, 1.4, 0))).toBe(0) })
 })

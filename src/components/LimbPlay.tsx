@@ -26,6 +26,7 @@ import { vrMultiplayer, type NetworkPlayer } from '@/lib/multiplayer'
 import { nightShift } from '@/lib/nightShift'
 import { NUT_FACTS, shootable } from '@/lib/nutCrewAI'
 import { brief, briefTurn, type Play } from '@/lib/playNews'
+import { swat } from '@/lib/skyFlock'
 import { shrink } from '@/lib/shrinkWatch'
 import { FEEL } from '@/lib/tuning'
 import { canHang, trophies } from '@/lib/trophies'
@@ -106,6 +107,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
       if (t.held || t.kind === 'noggin' && t.who === vrMultiplayer.localId && limbs.head || t.at.distanceTo(at) > reach + (t.kind === 'gordon' ? 0.4 : t.sort.rest)) continue
       hit = true; if (t.kind === 'gordon' && how === 'saw') hurtDummy(t.id, 'saw', v.eyes); else if (performance.now() - t.downAt > 300) { t.downAt = performance.now(); knock(t, going.clone().divideScalar(how === 'saw' ? 2.4 : Math.sqrt(t.sort.heavy))) }
     }
+    if (map === 'clouds' && swat.at?.(at, reach, how === 'saw' ? 2 : 1, aim)) hit = true
     if (map === 'ship' && robot.current && [0, reach * 0.6].some(far => robot.current!.touching(v.w.copy(at).addScaledVector(aim, far)))) { hit = true; robot.current.hit(v.w.clone()) }
     if (map === 'cargo') {
       const inside = (m: { x: number; y?: number; z: number }, wide: number, tall: number) => Math.hypot(m.x - at.x, m.z - at.z) < wide + reach && at.y > (m.y ?? 0) - 0.2 && at.y < (m.y ?? 0) + tall + reach
@@ -121,6 +123,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
   }
   /** The first thing out of the cargo hold along a line, if there is no wall in the way */
   const quarry = (at: Vector3, aim: Vector3, most: number): { at: Vector3; far: number; hit: (hard: number, towards?: boolean) => void } | null => {
+    if (map === 'clouds') { const crow = swat.along?.(at, aim, most, 0.7); return crow ? { at: crow.at, far: crow.at.distanceTo(at), hit: () => crow.hit(2) } : null }
     if (map !== 'cargo') return null; const wall = wallAt(ground, at, aim, most); let best: ReturnType<typeof quarry> = null
     const look = (m: { x: number; y?: number; z: number }, wide: number, tall: number, hit: (hard: number, towards?: boolean) => void) => { const k = MathUtils.clamp((m.x - at.x) * aim.x + (m.z - at.z) * aim.z, 0, wall) / Math.max(0.2, aim.x * aim.x + aim.z * aim.z), far = Math.min(wall, k), p = at.clone().addScaledVector(aim, far), y = m.y ?? 0; if (Math.hypot(p.x - m.x, p.z - m.z) < wide && p.y > y - 0.2 && p.y < y + tall && far < (best?.far ?? most)) best = { at: p, far, hit } }
     for (const m of cargoRun.monsters) if (m.mode !== 'dead') look(m, 0.6, 2.3, (hard, towards) => { const flip = towards ? 2 : 0; cargoRun.hitMonster(m.kind, MONSTERS[m.kind].counted ? 1 : hard, v.eyes.x + (m.x - v.eyes.x) * flip, v.eyes.z + (m.z - v.eyes.z) * flip, towards ? { shove: 2.6 } : undefined) })
@@ -133,7 +136,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
   /** What each of them does with its trigger down */
   const work = (i: Socket, down: boolean, now: number, dt: number) => {
     const s = x.current, kind = kindOn(i), at = limbs.hands[i], aim = v.aim.set(0, 0, -1).applyQuaternion(limbs.turns[i]).clone(), bit = 1 << i, fresh = down && !(s.was & bit); s.was = down ? s.was | bit : s.was & ~bit
-    if (!kind || kind === 'arm' || !fights(map)) { s.wired[i] = null; limbs.on &= ~bit; return }
+    if (!kind || kind === 'arm' || kind === 'wing' || !fights(map)) { s.wired[i] = null; limbs.on &= ~bit; return }
     if (kind === 'saw') {
       if (down && fresh) buzz(SIDES[i % 2], 0.6, 90)
       if (down && (s.bite -= dt) <= 0) {
@@ -175,7 +178,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
     const t = holding(hand)
     if (!t || !isLimb(t.kind)) { const spare = ([3, 2] as const).find(i => limbs.arms[i]); if (!t && spare !== undefined) takeOff(spare, seatOf(spare, v.eyes, v.turn, yawIn(v.turn), v.seat).clone(), v.turn, v.w.set(sideOf(spare), 0.2, 0).applyAxisAngle(UP, yawIn(v.turn)).clone(), hand); return }
     if (map === 'cargo' && canHang(t.kind)) { const hook = trophies.nearest(v.eyes, 2.3); if (hook >= 0) { hangUp(t, hook); return } }
-    const socket = limbs.open(); if (socket === null) { toast('There is nowhere left to put it.', { description: 'Four is the most anybody has managed.' }); return }
+    const socket = limbs.open(t.kind); if (socket === null) { if (t.kind === 'wing') playClampSound(0.5); else toast('There is nowhere left to put it.', { description: 'Four is the most anybody has managed.' }); return }
     plugIn(t, socket, seatOf(socket, v.eyes, v.turn, yawIn(v.turn), v.seat).clone(), new Vector3(sideOf(socket), 0, 0).applyQuaternion(v.turn))
   }
   /** Puts what is in the other hand, or on the floor, into one of the spare ones, or lets go of it again */
@@ -209,13 +212,18 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
     const yaw = yawIn(v.turn), pads = SIDES.map(side => controllers.find(c => c.visible && (c.userData.inputSource as XRInputSource | undefined)?.handedness === side)), pad = (h: number) => (pads[h]?.userData.inputSource as XRInputSource | undefined)?.gamepad
     for (const h of [0, 1] as const) {
       if (inside && pads[h]) { pads[h]!.getWorldPosition(v.at[h]); pads[h]!.getWorldQuaternion(v.turns[h]) }
-      else { v.at[h].set(sideOf(h) * 0.27, -0.29, -0.6).applyQuaternion(v.turn).add(v.eyes); v.turns[h].copy(v.turn) }
+      else {
+        v.at[h].set(sideOf(h) * 0.27, -0.29, -0.6)
+        // Nobody flies with their hands in front of them
+        if (limbs.sails(h)) { const { k, pitch, bank } = limbs.spread; v.at[h].lerp(v.u.set(sideOf(h) * 0.74, -0.2 + pitch * 0.1 + bank * sideOf(h) * -0.2, -0.46), 0.35 + k * 0.65) }
+        v.at[h].applyQuaternion(v.turn).add(v.eyes); v.turns[h].copy(v.turn)
+      }
       limbs.longer(h, v.at[h], v.eyes, yaw)
       limbs.hands[h].copy(v.at[h]); limbs.turns[h].copy(v.turns[h])
     }
     for (const i of [2, 3] as const) { extraHand(i, limbs.arms[i - 2] && (!inside || pads[i - 2]) ? v.at[i - 2] : null, v.eyes, yaw, limbs.hands[i]); limbs.turns[i].copy(v.turns[i - 2]) }
     // With a mouse there is only the one place anybody can be pointing, and it is in the middle of the screen
-    if (!inside) for (const i of SOCKETS) { const kind = kindOn(i); if (!kind || kind === 'arm' || isGraft(kind)) continue; v.w.set(0, 0, -4.5).applyQuaternion(v.turn).add(v.eyes).sub(limbs.hands[i]).normalize(); limbs.turns[i].premultiply(v.q.setFromUnitVectors(v.u.set(0, 0, -1).applyQuaternion(limbs.turns[i]), v.w)) }
+    if (!inside) for (const i of SOCKETS) { const kind = kindOn(i); if (!kind || kind === 'arm' || kind === 'wing' || isGraft(kind)) continue; v.w.set(0, 0, -4.5).applyQuaternion(v.turn).add(v.eyes).sub(limbs.hands[i]).normalize(); limbs.turns[i].premultiply(v.q.setFromUnitVectors(v.u.set(0, 0, -1).applyQuaternion(limbs.turns[i]), v.w)) }
 
     // ---- Up on the bottom two, or not. One press is up, and another is down again.
     const foot = !!pad(1)?.buttons[5]?.pressed, tapped = inside ? foot && !s.press[1] : taps.has(KEYS.legs); s.press[1] = foot
@@ -240,10 +248,10 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
     // ---- Plugging things in: this player, by whoever has got hold of the arm
     if (free) for (const t of [...loose.things.values()]) {
       if (!isLimb(t.kind) || !t.held) continue
-      if (t.held.who === me && t.held.hand < 2 && !s.told.has(t.kind)) { s.told.add(t.kind); toast(t.kind === 'arm' ? t.who === me ? 'That is yours.' : 'Somebody will want that back.' : isGraft(t.kind) ? GRAFTS[t.kind].name : SPOILS[t.kind].name, { description: inside ? 'You have it by the wet end. Push that into an open shoulder. There is room for two more further back.' : '; puts it on. There is room for four.' }) }
+      if (t.held.who === me && t.held.hand < 2 && t.kind !== 'wing' && !s.told.has(t.kind)) { s.told.add(t.kind); toast(t.kind === 'arm' ? t.who === me ? 'That is yours.' : 'Somebody will want that back.' : isGraft(t.kind) ? GRAFTS[t.kind].name : SPOILS[t.kind].name, { description: inside ? 'You have it by the wet end. Push that into an open shoulder. There is room for two more further back.' : '; puts it on. There is room for four.' }) }
       if (t.held.hand > 3 || limbs.fresh.has(t.id)) continue
       if (map === 'cargo' && t.held.who === me && t.held.hand < 2 && inside && canHang(t.kind)) { const hook = trophies.nearest(t.at, 0.36); if (hook >= 0) { hangUp(t, hook); buzz(SIDES[t.held?.hand === 0 ? 0 : 1], 1, 160); continue } }
-      let socket = socketNear(shoulderOf(t, v.w), snap, v.eyes, v.turn, yaw); if (socket !== null && socket > 1 && t.kind === 'arm' && t.who === me) socket = ([0, 1] as const).find(i => !limbs.arms[i]) ?? socket // It knows where it came from
+      let socket = socketNear(shoulderOf(t, v.w), snap, v.eyes, v.turn, yaw, t.kind); if (socket !== null && socket > 1 && t.kind === 'arm' && t.who === me) socket = ([0, 1] as const).find(i => !limbs.arms[i]) ?? socket // It knows where it came from
       if (socket !== null && plugIn(t, socket, seatOf(socket, v.eyes, v.turn, yaw, v.seat).clone(), v.w.set(sideOf(socket), 0, 0).applyQuaternion(v.turn).clone())) { buzz('both', 1, 180); jolt(0.35) }
     }
 
@@ -391,7 +399,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
       {SOCKETS.map(i => {
         const slot = limbs.arms[i], side = sideOf(i), off = () => limbs.slack[i]; if (slot === 'own' && !off() || !slot && i > 1) return null
         const kind = slot && slot !== 'own' ? slot.kind : 'arm', from = (seat: Vector3) => { seatOf(i, v.eyes, v.turn, yawIn(v.turn), seat); if (!vr && i < 2) seat.add(v.u.set(side * 0.1, -0.06, -0.06).applyQuaternion(v.turn)); return seat }, stands = () => i > 1 && limbs.walks, long = lengthOf(kind)
-        return slot ? <Fragment key={i}><FittedArm kind={kind} colour={slot === 'own' ? color : slot.colour} bare={i > 1} cut={slot === 'own' ? undefined : slot.cut} grip={() => holding(i) ? 1 : 0.12 + squeeze(controllers, i % 2) * 0.88} working={() => !!(limbs.on & 1 << i)} at={(seat, hand, turn) => {
+        return slot ? <Fragment key={i}><FittedArm side={side} kind={kind} colour={slot === 'own' ? color : slot.colour} bare={i > 1} cut={slot === 'own' ? undefined : slot.cut} grip={() => holding(i) ? 1 : 0.12 + squeeze(controllers, i % 2) * 0.88} working={() => !!(limbs.on & 1 << i)} at={(seat, hand, turn) => {
           if (!seen() || vr && !controllers.some(c => c.visible)) return false
           from(seat); hand.copy(limbs.hands[i]); turn.copy(limbs.turns[i]); const slack = off(); if (slack) { seat.add(slack.off); if (!vr) hand.add(slack.off) }
           if (stands()) { x.current.gait.foot(side > 0 ? 1 : 0, limbs.runner.crawl, seat, yawIn(v.turn), x.current.floor, long.upper + long.fore, performance.now() / 1000, hand); turn.setFromAxisAngle(UP, yawIn(v.turn)) } return true

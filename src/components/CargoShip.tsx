@@ -1,9 +1,11 @@
+import { Hangings } from './Hangings'
+import { ruined, RUINS } from '@/lib/ruin'
 import { Statue } from './Statue'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, Fog, InstancedBufferAttribute, MathUtils, Object3D, PlaneGeometry, ShaderMaterial, ShapeUtils, Vector2, Vector3 } from 'three'
 import type { Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, Texture } from 'three'
-import { inFlesh, AREAS, areaAt, GROWN, PLASMA, LOBBY_STATUE, GARAGE_DOOR, SAFE_DOOR, WALLS, at } from '@/lib/cargoLayout'
+import { inFlesh, AREAS, areaAt, GROWN, PLASMA, LOBBY_STATUE, GARAGE_DOOR, SAFE_DOOR, SHAFT, WALLS, at } from '@/lib/cargoLayout'
 import { buildFittings, DOORWAYS, HEAD, LAMPS, lampLevel, SILL } from '@/lib/cargoProps'
 import { ceilingSheet, dice, floorSheet, HERE, mistSheet, planetSheet, planSheet, sheet as paint, SIGN_NAMES, signSheet, spaceSheet, wallSheet, wearSheet } from '@/lib/cargoTextures'
 import { ATLAS, BODIES, drawStory, MARKS, STORY, type Placed } from '@/lib/cargoStory'
@@ -11,6 +13,7 @@ import { useBloodGround } from '@/lib/blood'
 import { groundOf } from '@/lib/ground'
 import { overhead, shine, treads } from '@/lib/wet'
 import { pickTile, splatSheet } from './Blood'
+import { CargoShaft } from './CargoShaft'
 import { FleshRoom } from './FleshRoom'
 import { MonsterTV } from './MonsterTV'
 import { BREAKS } from '@/lib/breaks'
@@ -35,10 +38,10 @@ export class Quads {
     corners.forEach((c, i) => { this.position.push(...c); this.normal.push(...normal); this.uv.push(...uvs[i]); this.colour.push(...this.tint) })
     this.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
-  polygon(points: { x: number; z: number }[], y: number, up: 1 | -1, scale: number) {
-    const first = this.position.length / 3
+  polygon(outline: { x: number; z: number }[], y: number, up: 1 | -1, scale: number, hole: { x: number; z: number }[] = []) {
+    const first = this.position.length / 3, points = [...outline, ...hole]
     points.forEach(p => { this.position.push(p.x, y, p.z); this.normal.push(0, up, 0); this.uv.push(p.x / scale, p.z / scale); this.colour.push(...this.tint) })
-    for (const [a, b, c] of ShapeUtils.triangulateShape(points.map(p => new Vector2(p.x, p.z)), [])) {
+    for (const [a, b, c] of ShapeUtils.triangulateShape(outline.map(p => new Vector2(p.x, p.z)), hole.length ? [hole.map(p => new Vector2(p.x, p.z))] : [])) {
       const [p, q, r] = [points[a], points[b], points[c]], facing = (q.z - p.z) * (r.x - p.x) - (q.x - p.x) * (r.z - p.z)
       this.index.push(first + a, first + (facing * up > 0 ? b : c), first + (facing * up > 0 ? c : b))
     }
@@ -63,11 +66,14 @@ export function layered(shapes: readonly { points: { x: number; z: number }[] }[
   boxes.forEach((b, i) => { const taken = sheet.filter((_, k) => { const o = boxes[k]; return b.x0 <= o.x1 && o.x0 <= b.x1 && b.z0 <= o.z1 && o.z0 <= b.z1 }); let n = 0; while (taken.includes(n)) n++; sheet.push(n) })
   return sheet
 }
+/** Out of whichever floor it is in, and any that are laid under that */
+const HOLE = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const x = a * (SHAFT.hx + 0.05), z = b * (SHAFT.hz + 0.05), cos = Math.cos(SHAFT.yaw), sin = Math.sin(SHAFT.yaw); return { x: SHAFT.x + x * cos + z * sin, z: SHAFT.z - x * sin + z * cos } })
+const insideOf = (points: readonly { x: number; z: number }[], p: { x: number; z: number }) => points.reduce((is, a, i) => { const b = points[(i + 1) % points.length]; return (a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x ? !is : is }, false)
 function buildShell() {
   const walls = new Quads(), floors = new Quads(), ceilings = new Quads(), glass = new Quads(), signs = new Quads()
   const paint = (id: string) => new Color(PAINT[id] ?? '#c9c4ae').toArray()
   const under = layered(AREAS)
-  AREAS.forEach((a, i) => { floors.tint = ceilings.tint = new Color(PAINT[a.id] ?? '#c9c4ae').lerp(new Color('#ffffff'), 0.55).toArray(); floors.polygon(a.points, -under[i] * PLY, 1, 2); ceilings.polygon(a.points, a.height + under[i] * PLY, -1, 3) })
+  AREAS.forEach((a, i) => { floors.tint = ceilings.tint = new Color(PAINT[a.id] ?? '#c9c4ae').lerp(new Color('#ffffff'), 0.55).toArray(); floors.polygon(a.points, -under[i] * PLY, 1, 2, a.points.length && insideOf(a.points, SHAFT) ? HOLE : []); ceilings.polygon(a.points, a.height + under[i] * PLY, -1, 3) })
   for (const w of WALLS) {
     walls.tint = paint(w.area)
     // Counter-clockwise as seen from inside the room
@@ -91,7 +97,7 @@ function buildShell() {
 /** Stains on decks and walls, some of them smeared along by whatever was dragged */
 function buildStains() {
   const random = dice(83), spots: { position: Vector3; normal: Vector3; size: number; stretch: number; turn: number }[] = []
-  const floor = (x: number, z: number, size: number, stretch = 1, turn = random() * 6.3) => { if (areaAt(x, z)) spots.push({ position: new Vector3(x, 0.012 + spots.length % 60 * 0.0002, z), normal: new Vector3(0, 1, 0), size, stretch, turn }) }
+  const floor = (x: number, z: number, size: number, stretch = 1, turn = random() * 6.3) => { if (areaAt(x, z) && Math.hypot(x - SHAFT.x, z - SHAFT.z) > 2.1 + size) spots.push({ position: new Vector3(x, 0.012 + spots.length % 60 * 0.0002, z), normal: new Vector3(0, 1, 0), size, stretch, turn }) }
   for (const a of AREAS) {
     if (GROWN.includes(a.id)) continue
     const xs = a.points.map(p => p.x), zs = a.points.map(p => p.z), low = Math.min(...xs), wide = Math.max(...xs) - low, top = Math.min(...zs), long = Math.max(...zs) - top
@@ -329,15 +335,17 @@ export function CargoShip() {
   const plan = at(680, 1636), lobbyPlan = at(851, 1190), tv = at(908, 980)
   return <group name="cargo-ship">
     <Space />
-    <mesh geometry={shell.floors} name="cargo-floor" raycast={nothing}><meshStandardMaterial vertexColors map={sheets.floor} bumpMap={sheets.floor} bumpScale={1.2} roughness={0.5} metalness={0.45} /></mesh>
-    <mesh geometry={shell.ceilings} raycast={nothing}><meshStandardMaterial vertexColors map={sheets.ceiling} roughness={0.85} metalness={0.25} /></mesh>
-    <mesh geometry={shell.walls} raycast={nothing}><meshStandardMaterial vertexColors map={sheets.wall} bumpMap={sheets.wall} bumpScale={1.4} roughness={0.6} metalness={0.4} /></mesh>
+    <mesh geometry={shell.floors} name="cargo-floor" raycast={nothing}><meshStandardMaterial ref={ruined(RUINS.hold)} vertexColors map={sheets.floor} bumpMap={sheets.floor} bumpScale={1.2} roughness={0.5} metalness={0.45} /></mesh>
+    <mesh geometry={shell.ceilings} raycast={nothing}><meshStandardMaterial ref={ruined(RUINS.hold)} vertexColors map={sheets.ceiling} roughness={0.85} metalness={0.25} /></mesh>
+    <mesh geometry={shell.walls} raycast={nothing}><meshStandardMaterial ref={ruined(RUINS.hold)} vertexColors map={sheets.wall} bumpMap={sheets.wall} bumpScale={1.4} roughness={0.6} metalness={0.4} /></mesh>
     {/* The same walls from outside, seen through windows across the gap between rooms */}
     <mesh geometry={shell.walls} raycast={nothing}><meshBasicMaterial color="#10110d" side={BackSide} /></mesh>
-    <mesh geometry={fittings.solid} name="cargo-fittings" raycast={nothing}><meshStandardMaterial map={sheets.wear} vertexColors roughness={0.55} metalness={0.45} /></mesh>
+    <mesh geometry={fittings.solid} name="cargo-fittings" raycast={nothing}><meshStandardMaterial ref={ruined(RUINS.hold)} map={sheets.wear} vertexColors roughness={0.55} metalness={0.45} /></mesh>
+    <Hangings where="cargo" />
     <mesh geometry={fittings.glow} raycast={nothing}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
     <mesh geometry={shell.signs} raycast={nothing}><meshBasicMaterial ref={signs} map={sheets.sign} toneMapped={false} /></mesh>
     <mesh geometry={shell.glass} raycast={nothing} renderOrder={2}><meshBasicMaterial color="#6fb7d8" transparent opacity={0.055} depthWrite={false} fog={false} side={DoubleSide} /></mesh>
+    <CargoShaft />
     <Stains spots={stains} />
     <Story marks={STORY} />
     <SmokeBreak {...BREAKS.cargo} />

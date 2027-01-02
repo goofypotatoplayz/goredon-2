@@ -21,6 +21,10 @@ const FILES = {
   vomit: '/audio/last-call-vomit.mp3',
   cup: '/audio/last-call-cup.mp3',
   headfall: '/audio/last-call-head.mp3',
+  // The Clouds
+  thunder: '/audio/sky-thunder.mp3',
+  faraway: '/audio/sky-thunder-far.mp3',
+  dragon: '/audio/sky-dragon.mp3',
 } as const
 export type SampleId = keyof typeof FILES
 
@@ -60,4 +64,7 @@ export function getSample(id: SampleId): AudioBuffer | null {
   if (!ready) void loadSample(id)
   return ready ?? null
 }
-export function loadSamples() { for (const id of Object.keys(FILES) as SampleId[]) void loadSample(id) }
+/** Only ever heard in the one place, and a good deal of them for anybody who never goes there. They are asked for on the way in (components/CloudsPlay.tsx). */
+const LATER: readonly SampleId[] = ['thunder', 'faraway', 'dragon']
+export function loadSamples(which: readonly SampleId[] = (Object.keys(FILES) as SampleId[]).filter(id => !LATER.includes(id))) { for (const id of which) void loadSample(id) }
+export const loadSky = () => loadSamples(LATER)

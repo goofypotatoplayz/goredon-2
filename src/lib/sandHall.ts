@@ -2,6 +2,7 @@ import type { Color } from 'three'
 import { dice } from './cargoTextures'
 import { barrel, INK, type Bay, type Pair, type SandPen, type V } from './sandKit'
 import type { SandSign } from './sandSigns'
+import type { Loft } from './hangings'
 import { shaded, type Mood } from './yard'
 
 /**
@@ -234,7 +235,7 @@ export function wreckage(y: Bay) {
   // Off the crane that went with the lifeboat
   const hx = 15.4, hz = -1.2; y.cut(pen => { pen.stand(hx, 0, hz); for (const s of [-0.09, 0.09]) pen.pipe('worn', [[s, 6.2, 0], [s * 3, roofAt(hx) - 1.6, 0]], 0.025, INK.black, 4); pen.loaf('worn', [0.62, 0.7, 0.34], [0, 5.6, 0], INK.yellow, 0.14).pipe('worn', [[0, 5.65, 0], [0, 5.2, 0], [0.26, 5.05, 0], [0.24, 4.72, 0], [-0.08, 4.62, 0], [-0.24, 4.84, 0]], 0.065, INK.steel, 7, 0.16) })
   // Whose, nobody has ever said
-  for (const [id, x, z, size, turn] of [['blood', -23, -1.6, 3.2, 0.4], ['blood', -13.6, -0.4, 2.6, 2.2], ['scorch', 1.6, -3.6, 4.4, 0], ['scorch', 18.4, -7.6, 3.4, 1.4], ['blood', 12.4, 3.6, 2.2, 4], ['scorch', -4.6, -20.4, 3.8, 2.6], ['oil', -28.6, 6.2, 2.4, 1.1], ['blood', -20.6, -9.6, 3, 5.1], ['oil', 27.6, 7, 2, 0.3], ['scorch', 22.8, 0, 3, 0.9]] as const) sign(id, [x, 0.012, z], size, size * 0.85, turn, { flat: true })
+  for (const [id, x, z, size, turn] of [['blood', -23, -1.6, 3.2, 0.4], ['blood', -13.6, -0.4, 2.6, 2.2], ['scorch', 4.9, 3.3, 3.4, 0], ['scorch', 18.4, -7.6, 3.4, 1.4], ['blood', 12.4, 3.6, 2.2, 4], ['scorch', -4.6, -20.4, 3.8, 2.6], ['oil', -28.6, 6.2, 2.4, 1.1], ['blood', -20.6, -9.6, 3, 5.1], ['oil', 27.6, 7, 2, 0.3], ['scorch', 22.8, 0, 3, 0.9]] as const) sign(id, [x, 0.012, z], size, size * 0.85, turn, { flat: true })
   // Chutes, for whatever is on its way in
   for (const [x, z] of CHUTES) y.cut(pen => { const top = roofAt(x); pen.stand(x, top, z).turned('worn', [[0.62, -2.05], [0.62, -1.9], [0.5, -1.7], [0.5, 0]], [0, 0, 0], INK.rust, 12).turned('flat', [[0, -1.6], [0.48, -1.7], [0.6, -2.04]], [0, 0, 0], '#0b0b08', 12).rod('hazard', [0, -2.05, 0], [0, -1.86, 0], 0.65, '#cdbd92', 12, 0.65, false) })
 }
@@ -265,4 +266,11 @@ export function hallLight(y: Bay, px: number, py: number, pz: number, n: V | nul
     if (k < 0.004) continue; if (fussy && dish && shaded(y.solids, px, py + 0.02, pz, [dx / d, dy / d, dz / d], d - 0.6)) k *= 0.2; for (let i = 0; i < 3; i++) c[i] += colour[i] * k
   }
   return out.setRGB(c[0], c[1], c[2])
+}
+/** Where things have come down from in here: off the ribs, which is where they were all hung, and down the two long walls and the back one */
+export function hallLoft(): Loft {
+  const r = dice(277), over: { x: number; y: number; z: number }[] = []
+  for (const z of RIBS) for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 2 * (H - 5); over.push({ x, y: roofAt(x) - 0.5, z: z + (r() - 0.5) * 0.3 }); over.push({ x: x + (r() - 0.5) * 3, y: roofAt(x) - 0.5, z: z + (r() - 0.5) * 0.3 }) }
+  const walls = [-1, 1].flatMap(side => Array.from({ length: 26 }, (_, i) => ({ x: side * (H - 0.08), z: -H + 2.2 + i * 2.5 + r() * 0.7, nx: -side, nz: 0, top: side > 0 ? WALK.y - 0.4 : 2.9 })))
+  return { over, walls, clear: 7.2, seed: 6011, litter: false }
 }

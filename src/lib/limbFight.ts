@@ -15,7 +15,7 @@ import { vrMultiplayer, type NetworkPlayer } from './multiplayer'
 /** Seconds of pulling it takes to have one off something in the cargo hold */
 export const YANK = 0.6
 /** Where anybody can do anything to anybody with one. The other places have their own rules about who gets hurt, and these are not in them. */
-export const fights = (map: NetworkPlayer['map']) => map === 'ship' || map === 'cargo' || map === 'mall' || map === 'sandbox'
+export const fights = (map: NetworkPlayer['map']) => map === 'ship' || map === 'cargo' || map === 'mall' || map === 'sandbox' || map === 'clouds'
 /** Which of a monster's arms come off, and what somebody gets for it. The rest are not on a joint that lets go. */
 export const ARM_OF: Partial<Record<Beast, { kind: Spoils; sides: readonly (0 | 1)[] }>> = {
   subject09: { kind: 'saw', sides: [1] }, gunner: { kind: 'shotgun', sides: [1] }, gantry: { kind: 'claw', sides: [0, 1] }, enforcer: { kind: 'hook', sides: [0, 1] }, peanut: { kind: 'glove', sides: [0, 1] },

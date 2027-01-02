@@ -4,6 +4,7 @@ import BAKED from './bakedLight.json'
 import { dice } from './cargoTextures'
 import { isWaiting, MALL, mallProps, MOONBEAM, SUNBEAM, waitingProps } from './mall'
 import type { Prop, Skin } from './blocks'
+import { ruin, RUINS } from './ruin'
 import { inSilo, PROBES, SILO, SILO_BEAM, siloProps } from './silo'
 import { FLASH_BEAM, inLiner, LINER, LINER_BEAM, LINER_PROBES, linerProps, HOUSE, DECK } from './liner'
 import { inSandbox, NOON, sandboxLight } from './sandbox'
@@ -123,8 +124,8 @@ export const beamOf = (place: Place) => ({ mall: MOONBEAM, silo: SILO_BEAM, beac
 const FLOOR = { mall: ' + vec3( 0.085, 0.092, 0.108 )', silo: ' + vec3( 0.082, 0.088, 0.098 )', beach: '', liner: ' + vec3( 0.118, 0.12, 0.122 )', park: ' + vec3( 0.1, 0.112, 0.122 )', arcade: ' + vec3( 0.1, 0.085, 0.12 )', warzone: '', laboratory: '', sandbox: '', stripmall: '', wildwest: '', manor: '' }
 const FLASHED = (FLASH * EXPOSURE.liner * Math.PI).toFixed(3), F = FLASH_BEAM
 type Kind = /** Light from the sheet */ 'wall' | /** Light worked out for every corner of it, in `aLight` */ 'traced' | /** Light kept in its colour */ 'kept' | /** Lit by whatever is about, like a person */ 'free'
-interface Look extends MeshStandardMaterialParameters { place?: Place; kind: Kind; /** One picture holds how it leans and how rough it is */ packed?: boolean; dusty?: boolean; /** Red in its colour is not paint. It is wet. */ gore?: boolean; /** Slag: red is how light it is, green is how light it is where something has splashed it, and blue is how hot it is */ hot?: boolean; /** The sheet that knows how much of the lightning gets to each wall */ flash?: Texture; /** How much of it gets here is kept in the fourth part of its colour */ sky?: boolean; /** Wire: a long way off it is drawn as thick as a screen can draw, or it comes and goes as you move */ fine?: boolean }
-export function lookLike({ place = 'mall', kind, packed = false, dusty = false, gore = false, hot = false, flash, sky = false, fine = false, ...rest }: Look): MeshStandardMaterial {
+interface Look extends MeshStandardMaterialParameters { place?: Place; kind: Kind; /** One picture holds how it leans and how rough it is */ packed?: boolean; dusty?: boolean; /** Red in its colour is not paint. It is wet. */ gore?: boolean; /** Slag: red is how light it is, green is how light it is where something has splashed it, and blue is how hot it is */ hot?: boolean; /** The sheet that knows how much of the lightning gets to each wall */ flash?: Texture; /** How much of it gets here is kept in the fourth part of its colour */ sky?: boolean; /** Wire: a long way off it is drawn as thick as a screen can draw, or it comes and goes as you move */ fine?: boolean; /** It is part of the building, and has been here as long as the rest of it */ old?: boolean }
+export function lookLike({ old = false, place = 'mall', kind, packed = false, dusty = false, gore = false, hot = false, flash, sky = false, fine = false, ...rest }: Look): MeshStandardMaterial {
   const material = new MeshStandardMaterial(rest), foggy = place !== 'beach', scale = (BAKED[place as Baked].top * EXPOSURE[place] * Math.PI).toFixed(4), beam = beamOf(place)
   material.onBeforeCompile = shader => {
     readyClouds()
@@ -162,11 +163,11 @@ ${place === 'liner' && (flash || kind === 'traced' || sky) ? /* glsl */`
     shader.fragmentShader = f
   }
   material.customProgramCacheKey = () => [place, kind, packed, dusty, gore, hot, !!flash, sky, fine].join()
-  return material
+  return old && place !== 'beach' ? ruin(material, RUINS[place]) : material
 }
 const METAL: Partial<Record<Surface, number>> = { metal: 0.35, step: 0.45, rust: 0.4, rust2: 0.35, tread: 0.4, grate: 0.4, hull: 0.25, army: 0.12, hazard: 0.15, slag: 0.12, brass: 0.62, plating: 0.2, boiler: 0.3, iron: 0.62, braid: 0.05 }
 /** One of the photographed surfaces */
-export function surface(skin: Surface, kind: Kind, place: Place = 'mall', more: MeshStandardMaterialParameters & { gore?: boolean; hot?: boolean; flash?: Texture; fine?: boolean } = {}) {
+export function surface(skin: Surface, kind: Kind, place: Place = 'mall', more: MeshStandardMaterialParameters & { gore?: boolean; hot?: boolean; flash?: Texture; fine?: boolean; old?: boolean } = {}) {
   if (skin === 'plain') return lookLike({ kind, place, roughness: 0.85, ...more, gore: false })
   if (skin === 'glass') return lookLike({ kind, place, map: picture('glass'), transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.12, metalness: 0.1, ...more })
   // Bars with nothing between them, seen from either side

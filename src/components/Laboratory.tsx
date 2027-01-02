@@ -1,3 +1,4 @@
+import { ruin, RUINS } from '@/lib/ruin'
 import { useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
@@ -77,7 +78,7 @@ export function lockDown(which: number, mine: boolean, pad = 0) {
 /** The doors: built where they come down to, then kept in the ceiling */
 function BlastDoors() {
   const doors = useRef<(Group | null)[]>([]), landed = useRef(BLAST_DOORS.map(() => 0)), made = useMemo(() => {
-    const pane = glassPix(true).texture(true), skins = new Map<string, MeshBasicMaterial>(), wear = (skin: YardSkin) => { let m = skins.get(skin); if (!m) skins.set(skin, m = new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true })); return m }, H = LAB.low - 0.02
+    const pane = glassPix(true).texture(true), skins = new Map<string, MeshBasicMaterial>(), wear = (skin: YardSkin) => { let m = skins.get(skin); if (!m) skins.set(skin, m = ruin(new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true }), RUINS.laboratory)); return m }, H = LAB.low - 0.02
     const kits = BLAST_DOORS.map(d => {
       const pen = new Cutter<YardSkin>(YARD_REPEATS), W = d.wide - 0.06, D = BLAST.thick; pen.stand(d.x, 0, d.z, d.along === 'z' ? 0 : Math.PI / 2)
       if (d.glass) {

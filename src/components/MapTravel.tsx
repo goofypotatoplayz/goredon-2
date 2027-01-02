@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { Mesh, MeshBasicMaterial, Vector3 } from 'three'
 import { firstPersonOnly } from '@/lib/filming'
 
-export type GameMap = 'ship' | 'cargo' | /** Everything there is to play BTM on */ 'mall' | 'sandbox' | /** A playroom, and people a tenth of the size */ 'colossal' | /** Dinner, in the dark */ 'lastcall' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
+export type GameMap = 'ship' | 'cargo' | /** Everything there is to play BTM on */ 'mall' | 'sandbox' | /** A playroom, and people a tenth of the size */ 'colossal' | /** Dinner, in the dark */ 'lastcall' | /** Down the hole in the dock yard */ 'clouds' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
 
 const TravelContext = createContext({
   map: 'ship' as GameMap,
@@ -57,16 +57,17 @@ const SLOTS = [
   { name: 'Sandbox', note: 'No clock and nobody stays dead. Be any monster. Pull all the levers.' },
   { name: 'Colossal', note: 'A bedroom in 1986, a lot of bricks, and a button that makes you eleven centimetres tall. Mind the giants, and the hoover.' },
   { name: 'Last Call', note: 'A round table, one light, three cups, and one of them is poisoned. He would like you to drink up.' },
+  { name: 'Clouds', note: 'There is a hole in the cargo dock. This is what is under it. Leave your arms at the top.' },
 ]
 
 /** One plate for each way off the crew deck, numbered like the hatches themselves. The same slots are on the wrist watch. */
-export function MapSlots({ onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall }: { onOpenChallenges: () => void; onCargo: () => void; onMonster: () => void; onSandbox: () => void; onColossal: () => void; onLastCall: () => void }) {
+export function MapSlots({ onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall, onClouds }: { onOpenChallenges: () => void; onCargo: () => void; onMonster: () => void; onSandbox: () => void; onColossal: () => void; onLastCall: () => void; onClouds: () => void }) {
   const { busy, destination } = useMapTravel()
-  const here = destination === 'cargo' ? 1 : destination === 'mall' ? 2 : destination === 'sandbox' ? 3 : destination === 'colossal' ? 4 : destination === 'lastcall' ? 5 : destination.startsWith('challenge-') ? 0 : -1
+  const here = destination === 'cargo' ? 1 : destination === 'mall' ? 2 : destination === 'sandbox' ? 3 : destination === 'colossal' ? 4 : destination === 'lastcall' ? 5 : destination === 'clouds' ? 6 : destination.startsWith('challenge-') ? 0 : -1
   return (
     <div className="mt-4 grid gap-2">
       {SLOTS.map(({ name, note }, i) => (
-        <button key={name} type="button" disabled={busy || i > 0 && i === here} aria-current={i === here || undefined} onClick={[onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall][i]} className="key flex items-stretch gap-3 !py-2.5 text-left">
+        <button key={name} type="button" disabled={busy || i > 0 && i === here} aria-current={i === here || undefined} onClick={[onOpenChallenges, onCargo, onMonster, onSandbox, onColossal, onLastCall, onClouds][i]} className="key flex items-stretch gap-3 !py-2.5 text-left">
           <span className="grid w-14 shrink-0 place-content-center border-r border-current/25 pr-3 text-center text-sm leading-none">Slot<span className="mt-0.5 block font-stencil text-3xl leading-none">{i + 1}</span></span>
           <span className="min-w-0 self-center"><span className="block font-stencil text-xl leading-tight">{name}</span><span className="block text-sm leading-snug opacity-80">{busy ? 'On the way' : i === here ? 'You are in it.' : note}</span></span>
         </button>

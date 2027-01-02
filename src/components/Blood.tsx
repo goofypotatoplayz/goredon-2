@@ -5,6 +5,7 @@ import type { InstancedMesh, MeshStandardMaterial, WebGLProgramParametersWithUni
 import { blood, useBloodGround, type Splat } from '@/lib/blood'
 import { groundOf } from '@/lib/ground'
 import type { NetworkPlayer } from '@/lib/multiplayer'
+import { ease } from '@/lib/ease'
 import { FEEL } from '@/lib/tuning'
 import { MIRRORED, TILE } from '@/lib/gore'
 import { goreSheet } from '@/lib/goreSheet'
@@ -130,7 +131,7 @@ export function Blood() {
 
   useFrame(({ clock: time }, delta) => {
     sway.value = time.elapsedTime
-    blood.update(Math.min(delta, 0.04)); clock.value = blood.time
+    ease.step(performance.now()); blood.update(Math.min(delta, 0.04)); clock.value = blood.time
     const dropMesh = drops.current, splatMesh = splats.current, stringMesh = strings.current
     if (!dropMesh || !splatMesh || !stringMesh) return
     const material = splatMesh.material as MeshStandardMaterial; plated.value = blood.room === 'mall' || blood.room === 'open' ? 0 : 1; shine(material, plated.value ? 1 : 0.16); if (!plated.value) material.bumpScale = 0
@@ -149,16 +150,18 @@ export function Blood() {
     dummy.quaternion.identity()
     for (const drip of blood.drips) if (drip.left > 0) { const full = 1 - Math.min(1, Math.max(0, drip.wait / Math.max(0.3, drip.every))), r = 0.004 + full * 0.008; dummy.position.copy(drip.at); dummy.position.y -= r * 1.6 * full; dummy.scale.set(r, r * (1 + full * 1.8), r); dummy.updateMatrix(); dropMesh.setMatrixAt(n++, dummy.matrix) }
     dropMesh.count = n; if (n) upTo(dropMesh.instanceMatrix, n)
-    const marks = plane.getAttribute('aMark') as InstancedBufferAttribute; let changed = false
+    const marks = plane.getAttribute('aMark') as InstancedBufferAttribute; let from = -1, to = -1
+    // Sent off in runs. There are a thousand of them, and on most frames only the few that are still spreading have anything new to say.
+    const send = () => { if (from < 0) return; splatMesh.instanceMatrix.addUpdateRange(from * 16, (to - from + 1) * 16); marks.addUpdateRange(from * 4, (to - from + 1) * 4); splatMesh.instanceMatrix.needsUpdate = marks.needsUpdate = true }
     blood.splats.forEach((splat: Splat, i) => {
       if (!splat.fresh) return
-      splat.fresh = false; changed = true
+      splat.fresh = false; if (from < 0 || i - to > 12) { send(); from = i } to = i
       if (!splat.alive) { splatMesh.setMatrixAt(i, HIDDEN.matrix); return }
       const k = splat.size * reach(splat.tile)
       dummy.position.copy(splat.position); dummy.quaternion.copy(splat.turn); dummy.scale.set(k, k * splat.long, 1)
       dummy.updateMatrix(); splatMesh.setMatrixAt(i, dummy.matrix); marks.setXYZW(i, splat.tile, blood.time - splat.age, splat.full * Math.sqrt(splat.long), splat.strength)
     })
-    if (changed) splatMesh.instanceMatrix.needsUpdate = marks.needsUpdate = true
+    send()
     let link = 0
     for (const strand of blood.strands) {
       if (!strand.alive) continue
@@ -178,11 +181,11 @@ export function Blood() {
       <meshStandardMaterial map={sheet} envMap={overhead()} bumpMap={treads()} transparent depthWrite={false} metalness={0.1} emissive={either(gore('#06206e'), '#0b4fe0')} emissiveIntensity={either(0.07, 0.2)} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} onBeforeCompile={wet} customProgramCacheKey={() => 'gore-marks'} />
     </instancedMesh>
     <instancedMesh ref={drops} args={[undefined, undefined, blood.drops.length + blood.drips.length]} raycast={ignoreRaycast} frustumCulled={false}>
-      <sphereGeometry args={[1, 6, 4]} />
+      <sphereGeometry args={[1, 5, 3]} />
       <meshStandardMaterial color={either(gore('#0a2c96'), '#1a6cf5')} roughness={0.06} metalness={0.15} emissive={either(gore('#082478'), '#0f56e8')} emissiveIntensity={either(0.16, 0.35)} />
     </instancedMesh>
     <instancedMesh ref={strings} args={[undefined, undefined, links]} raycast={ignoreRaycast} frustumCulled={false}>
-      <cylinderGeometry args={[1, 1, 1, 6, 1]} />
+      <cylinderGeometry args={[1, 1, 1, 5, 1, true]} />
       <meshStandardMaterial color={gore('#1b459f')} roughness={0.12} metalness={0.05} emissive={gore('#061c66')} emissiveIntensity={0.2} />
     </instancedMesh>
     <Organs /><GoreMess />

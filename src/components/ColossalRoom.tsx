@@ -1,12 +1,13 @@
 import { useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { CanvasTexture, Color, DoubleSide, EquirectangularReflectionMapping, FrontSide, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, RepeatWrapping, SRGBColorSpace, Vector3, type BufferGeometry, type DirectionalLight, type Fog, type Group, type PerspectiveCamera } from 'three'
+import { CanvasTexture, Color, DoubleSide, EquirectangularReflectionMapping, FrontSide, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, RepeatWrapping, SRGBColorSpace, Vector3, type BufferGeometry, type DirectionalLight, type Fog, type Group, type Material, type PerspectiveCamera } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { colossal } from '@/lib/colossal'
 import { BOARD, HALF, PITCH, PLANS, STUDS, TINTS, type BrickKind } from '@/lib/colossalBricks'
 import { brickShape, machineShape, playroom, stud } from '@/lib/colossalModels'
 import { BUTTONS, COLOUR_BUTTON, GROW, LIP, MACHINE, PIECES, ROOM, SHRINK } from '@/lib/colossalRoom'
-import { stains } from '@/lib/colossalStains'
+import { roomScale, stains } from '@/lib/colossalStains'
+import { ruin, RUINS } from '@/lib/ruin'
 import { FONTS, Text } from './GameText'
 import { TouchContext, type Touchable } from './VRLobbyBoard'
 
@@ -27,6 +28,8 @@ const planks = () => oak ??= Object.assign(sheet(512, 512, pen => {
     pen.fillStyle = 'rgba(60,36,16,0.5)'; pen.fillRect(0, y, 512, 1.6)
   }
 }), { wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 })
+/** The state of the place. The dirt is the room's, so it grows and shrinks along with it. */
+const aged = <M extends Material>(m: M) => ruin(m, RUINS.colossal, roomScale), age = (m: Material | null) => { if (m) aged(m) }
 const shapes = new Map<BrickKind, BufferGeometry>()
 export const shapeOf = (kind: BrickKind) => { let s = shapes.get(kind); if (!s) shapes.set(kind, s = brickShape(kind)); return s }
 export const plastic = (more: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) => new MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0, envMap: daylight(), envMapIntensity: 0.55, ...more })
@@ -92,7 +95,7 @@ function Rules() {
 export function ColossalRoom({ onMake, onShrink, onGrow, children }: { onMake: (kind: BrickKind) => void; onShrink: () => void; onGrow: () => void; children?: ReactNode }) {
   const { scene, camera } = useThree(), sun = useRef<DirectionalLight>(null), aim = useMemo(() => new Object3D(), []), was = useRef(0), room = useRef<Group>(null), parts = useMemo(playroom, [])
   const board = useMemo(() => new RoundedBoxGeometry(HALF * 2, BOARD, HALF * 2, 2, 0.01), []), lip = useMemo(() => new RoundedBoxGeometry((HALF + LIP) * 2, BOARD / 2, (HALF + LIP) * 2, 2, 0.008), [])
-  const studs = useMemo(() => { const mesh = new InstancedMesh(stud(9), stains.soak(new MeshStandardMaterial({ color: '#3f9b46', roughness: 0.3, envMap: daylight(), envMapIntensity: 0.45 }), 'board'), STUDS * STUDS), at = new Matrix4(); for (let i = 0; i < STUDS; i++) for (let j = 0; j < STUDS; j++) mesh.setMatrixAt(i * STUDS + j, at.makeTranslation((i + 0.5) * PITCH - HALF, BOARD - 0.0005, (j + 0.5) * PITCH - HALF)); mesh.receiveShadow = true; mesh.raycast = nothing; mesh.frustumCulled = false; return mesh }, [])
+  const studs = useMemo(() => { const mesh = new InstancedMesh(stud(9), aged(stains.soak(new MeshStandardMaterial({ color: '#3f9b46', roughness: 0.3, envMap: daylight(), envMapIntensity: 0.45 }), 'board')), STUDS * STUDS), at = new Matrix4(); for (let i = 0; i < STUDS; i++) for (let j = 0; j < STUDS; j++) mesh.setMatrixAt(i * STUDS + j, at.makeTranslation((i + 0.5) * PITCH - HALF, BOARD - 0.0005, (j + 0.5) * PITCH - HALF)); mesh.receiveShadow = true; mesh.raycast = nothing; mesh.frustumCulled = false; return mesh }, [])
   const floor = useMemo(() => { const map = planks(); map.repeat.set(ROOM.x * 2 / 2.2, ROOM.z * 2 / 0.9); return map }, [])
   useEffect(() => {
     const fog = scene.fog as Fog | null, back = scene.background as Color | null, before = fog && { near: fog.near, far: fog.far, colour: fog.color.getHex() }, old = back?.getHex(), cam = camera as PerspectiveCamera, far = cam.far
@@ -110,13 +113,13 @@ export function ColossalRoom({ onMake, onShrink, onGrow, children }: { onMake: (
   return <group name="playroom">
     <primitive object={aim} /><directionalLight ref={sun} target={aim} position={[2.2, 4.1, -8.4]} intensity={3.1} color="#ffb876" castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048} />
     <group ref={room}>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={nothing}><planeGeometry args={[ROOM.x * 2, ROOM.z * 2]} /><meshStandardMaterial ref={m => { if (m) stains.soak(m, 'floor') }} map={floor} color="#c08a62" roughness={0.5} envMap={daylight()} envMapIntensity={0.28} /></mesh>
-    <mesh geometry={parts.paint} castShadow receiveShadow raycast={nothing}><meshStandardMaterial vertexColors roughness={0.82} shadowSide={FrontSide} /></mesh>
-    <mesh geometry={parts.wood} castShadow receiveShadow raycast={nothing}><meshStandardMaterial vertexColors roughness={0.55} envMap={daylight()} envMapIntensity={0.25} shadowSide={FrontSide} /></mesh>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={nothing}><planeGeometry args={[ROOM.x * 2, ROOM.z * 2]} /><meshStandardMaterial ref={m => { if (m) age(stains.soak(m, 'floor')) }} map={floor} color="#c08a62" roughness={0.5} envMap={daylight()} envMapIntensity={0.28} /></mesh>
+    <mesh geometry={parts.paint} castShadow receiveShadow raycast={nothing}><meshStandardMaterial ref={age} vertexColors roughness={0.82} shadowSide={FrontSide} /></mesh>
+    <mesh geometry={parts.wood} castShadow receiveShadow raycast={nothing}><meshStandardMaterial ref={age} vertexColors roughness={0.55} envMap={daylight()} envMapIntensity={0.25} shadowSide={FrontSide} /></mesh>
     <mesh geometry={parts.leaf} castShadow receiveShadow raycast={nothing}><meshStandardMaterial vertexColors roughness={0.5} side={DoubleSide} envMap={daylight()} envMapIntensity={0.3} /></mesh>
     <mesh geometry={parts.glow} raycast={nothing}><meshBasicMaterial vertexColors toneMapped={false} fog={false} /></mesh>
-    <mesh geometry={lip} position={[0, BOARD / 4, 0]} receiveShadow castShadow raycast={nothing}><meshStandardMaterial color="#c79a63" roughness={0.5} /></mesh>
-    <mesh geometry={board} position={[0, BOARD / 2, 0]} receiveShadow castShadow raycast={nothing}><meshStandardMaterial ref={m => { if (m) stains.soak(m, 'board') }} color="#38913f" roughness={0.34} envMap={daylight()} envMapIntensity={0.4} /></mesh>
+    <mesh geometry={lip} position={[0, BOARD / 4, 0]} receiveShadow castShadow raycast={nothing}><meshStandardMaterial ref={age} color="#c79a63" roughness={0.5} /></mesh>
+    <mesh geometry={board} position={[0, BOARD / 2, 0]} receiveShadow castShadow raycast={nothing}><meshStandardMaterial ref={m => { if (m) age(stains.soak(m, 'board')) }} color="#38913f" roughness={0.34} envMap={daylight()} envMapIntensity={0.4} /></mesh>
     <primitive object={studs} />
     <Machine onMake={onMake} /><Sizers onShrink={onShrink} onGrow={onGrow} /><Rules />{children}
     </group>

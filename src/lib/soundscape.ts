@@ -5,7 +5,8 @@ import { ROOF_UNITS, STREET, STREET_LAMPS } from './stripmall'
 import { WEST } from './wildwest'
 import { FLAMES, MANOR } from './manor'
 import { airOf, AIR_LOUD } from './airs'
-import { AREAS, areaAt, canSee, centreOf, PLASMA } from './cargoLayout'
+import { AREAS, areaAt, canSee, centreOf, PLASMA, SHAFT } from './cargoLayout'
+import { DRAFTS } from './clouds'
 import { LAMPS, lampLevel } from './cargoProps'
 import { getAudio, speakers } from './audioOutput'
 import { from, playBubblesSound, playChainSound, playCoinSound, playCreakSound, playDripSound, playFarStepSound, playGroanSound, playKnockSound, playPlateSound, playSlamSound, playTubeSound, playVentSound, playWaveHitSound, playTelegraphSound, playTumbleSound, playVultureSound, setEcho, spot, warmSounds } from './gameSounds'
@@ -73,7 +74,7 @@ function bedBuffer(ctx: AudioContext, bed: Bed) {
 }
 
 /** BTM has ten: the mall, the silo, the arcade, the liner, the waterpark, the war, the laboratory, the strip mall, the castle, and the beach shop outside all of them */
-export type Level = 'ship' | 'cargo' | 'mall' | 'silo' | 'arcade' | 'liner' | 'park' | 'warzone' | 'laboratory' | 'sandbox' | 'shop' | 'challenge' | 'stripmall' | 'wildwest' | 'manor' | 'colossal' | 'lastcall'
+export type Level = 'ship' | 'cargo' | 'mall' | 'silo' | 'arcade' | 'liner' | 'park' | 'warzone' | 'laboratory' | 'sandbox' | 'shop' | 'challenge' | 'stripmall' | 'wildwest' | 'manor' | 'colossal' | 'lastcall' | 'clouds'
 /** Dinner has one recording, and nothing else is allowed to make a sound in there unless somebody is doing something to somebody */
 export type Noisy = Exclude<Level, 'lastcall'>
 interface Source { bed: Bed; x: number; y: number; z: number; /** Silent beyond this many metres */ reach: number; level: number; /** Follows a bad lamp */ lamp?: number }
@@ -82,7 +83,11 @@ const middle = (id: string, y = 1.2) => ({ ...centreOf(AREAS.find(a => a.id === 
 const hoovered = () => colossal.gut?.who === 'roomba', hoover = (bed: Bed, inside: number, outside: number, reach: number): Source => ({ bed, get x() { return hoovered() ? 0 : roomba.at.x * colossal.K }, get y() { return hoovered() ? FAN.y : 0.06 * colossal.K }, get z() { return hoovered() ? FAN.z : roomba.at.z * colossal.K }, get reach() { return hoovered() ? 26 : reach * colossal.K }, get level() { return (hoovered() ? inside : outside) * (roomba.mode === 'sulk' ? 0.12 : 1) } })
 /** The machines on each level. Only the nearest of each kind is ever playing. */
 export const MACHINES: Record<Noisy, Source[]> = {
+  // Nothing up here runs off anything. There is the wind, and it is stronger the nearer the edge anybody gets.
+  clouds: [...DRAFTS.map((d): Source => ({ bed: 'wind', x: d.x, y: 2, z: d.z, reach: 20, level: 0.5 })), { bed: 'wind', x: 0, y: -14, z: 0, reach: 90, level: 0.34 }],
   cargo: [
+    // It can be heard before it can be seen
+    { bed: 'wind', x: SHAFT.x, y: -2, z: SHAFT.z, reach: 11, level: 0.8 },
     { bed: 'plasma', x: PLASMA.x, y: 3, z: PLASMA.z, reach: 24, level: 0.5 },
     { bed: 'engine', ...middle('engine'), reach: 19, level: 0.55 }, { bed: 'fans', ...middle('server', 1.6), reach: 16, level: 0.5 }, { bed: 'fans', ...middle('captain', 3), reach: 9, level: 0.16 },
     { bed: 'thruster', ...middle('thruster-bay', 2.5), reach: 22, level: 0.6 }, { bed: 'thruster', ...middle('thruster', 2), reach: 17, level: 0.4 },
@@ -145,6 +150,7 @@ const EVENTS: Record<Noisy, readonly Event[]> = {
   laboratory: [[3.4, playKnockSound], [3, playVentSound], [2.6, playDripSound], [2.4, playCreakSound], [2, playBubblesSound], [1.6, playSlamSound], [1.4, playGroanSound], [1.2, playPlateSound], [2.6, walk]],
   sandbox: [],
   colossal: [],
+  clouds: [],
   stripmall: [[3, playDripSound], [2.4, playPlateSound], [2, playChainSound], [1.6, playCreakSound], [1.4, playKnockSound], [0.8, playSlamSound], [2, walk]],
   manor: [[4, playCreakSound], [3, playKnockSound], [2.4, playGroanSound], [2, playDripSound], [1.8, playChainSound], [1.4, playSlamSound], [2.8, walk]],
   wildwest: [[4, playCreakSound], [2.4, playTumbleSound], [2, playVultureSound], [1.8, playKnockSound], [1.4, playSlamSound], [1.4, playChainSound], [0.9, playTelegraphSound], [2, walk]],
@@ -180,7 +186,7 @@ export class Soundscape {
     this.master = ctx.createGain(); this.master.gain.value = 0
     this.master.connect(speakers(ctx))
     // Indoors, everything hums a little. A shop with its windows open does not.
-    if (level !== 'shop') { const room = this.room = ctx.createBufferSource(); room.buffer = bedBuffer(ctx, 'room'); room.loop = true; room.connect(this.master); room.start() }
+    if (level !== 'shop' && level !== 'clouds') { const room = this.room = ctx.createBufferSource(); room.buffer = bedBuffer(ctx, 'room'); room.loop = true; room.connect(this.master); room.start() }
     void airOf(ctx, level).then(buffer => {
       if (!buffer || this.ctx !== ctx) return // Gone somewhere else already
       const gain = ctx.createGain(), node = ctx.createBufferSource(); gain.gain.value = 0; node.buffer = buffer; node.loop = true; node.connect(gain).connect(speakers(ctx)); node.start(0, Math.random() * buffer.duration); this.air = { gain, node }
@@ -191,7 +197,7 @@ export class Soundscape {
       node.connect(gain).connect(place.input); node.start(0, Math.random() * 3)
       this.voices.push({ bed, source: null, gain, node, place })
     }
-    setEcho((level === 'ship' ? 0.35 : level === 'cargo' ? 0.75 : level === 'mall' ? 1.15 : level === 'shop' ? 0.12 : level === 'silo' ? 1.5 : level === 'arcade' ? 0.4 : level === 'liner' ? 0.85 : level === 'park' ? 1.35 : level === 'warzone' ? 0.5 : level === 'laboratory' ? 0.95 : level === 'sandbox' ? 0.95 : level === 'stripmall' ? 0.4 : level === 'wildwest' ? 0.55 : level === 'manor' ? 1.45 : level === 'colossal' ? 0.3 : 1) * FEEL.sound.echo, level === 'silo')
+    setEcho((level === 'ship' ? 0.35 : level === 'cargo' ? 0.75 : level === 'mall' ? 1.15 : level === 'shop' ? 0.12 : level === 'silo' ? 1.5 : level === 'arcade' ? 0.4 : level === 'liner' ? 0.85 : level === 'park' ? 1.35 : level === 'warzone' ? 0.5 : level === 'laboratory' ? 0.95 : level === 'sandbox' ? 0.95 : level === 'stripmall' ? 0.4 : level === 'wildwest' ? 0.55 : level === 'manor' ? 1.45 : level === 'colossal' ? 0.3 : level === 'clouds' ? 0.16 : 1) * FEEL.sound.echo, level === 'silo')
   }
   private room: AudioBufferSourceNode | null = null
 

@@ -9,9 +9,9 @@ type Aired = Exclude<Level, 'lastcall'>
  */
 export const AIR_RATE = 16000
 /** Seconds each of them goes on for before it comes round again */
-export const AIR_LONG: Record<Exclude<Aired, 'park'>, number> = { mall: 32, silo: 36, arcade: 28, liner: 40, warzone: 34, laboratory: 30, sandbox: 26, shop: 30, ship: 24, cargo: 27, challenge: 25, stripmall: 33, wildwest: 38, manor: 37, colossal: 29 }
+export const AIR_LONG: Record<Exclude<Aired, 'park'>, number> = { mall: 32, silo: 36, arcade: 28, liner: 40, warzone: 34, laboratory: 30, sandbox: 26, shop: 30, ship: 24, cargo: 27, challenge: 25, stripmall: 33, wildwest: 38, manor: 37, colossal: 29, clouds: 41 }
 /** How loud each is against the machines and the footsteps. */
-export const AIR_LOUD: Record<Aired, number> = { mall: 0.3, silo: 0.4, arcade: 0.3, liner: 0.36, park: 0.6, warzone: 0.42, laboratory: 0.28, sandbox: 0.24, shop: 0.2, ship: 0.1, cargo: 0.24, challenge: 0.12, stripmall: 0.34, wildwest: 0.36, manor: 0.34, colossal: 0.14 }
+export const AIR_LOUD: Record<Aired, number> = { mall: 0.3, silo: 0.4, arcade: 0.3, liner: 0.36, park: 0.6, warzone: 0.42, laboratory: 0.28, sandbox: 0.24, shop: 0.2, ship: 0.1, cargo: 0.24, challenge: 0.12, stripmall: 0.34, wildwest: 0.36, manor: 0.34, colossal: 0.14, clouds: 0.5 }
 
 interface Hiss { /** Keeps what is under this, and leaves out what is under that, in Hz */ under: number; over?: number; loud: number; /** Comes up and goes down this many times in the loop, and how much of it is left at the bottom */ swells?: number; least?: number; late?: number }
 const TAU = Math.PI * 2
@@ -55,6 +55,8 @@ const SCORES: Record<keyof typeof AIR_LONG, (t: Tape) => Generator<void>> = {
   *laboratory(t) { t.hiss({ under: 900, over: 300, loud: 0.8, swells: 6, least: 0.5 }); yield; t.hiss({ under: 140, loud: 0.8, swells: 2, least: 0.5 }); yield; for (const [at, pan] of [[7, 0.8], [21.3, -0.7]] as const) { t.thud(at, 0.36, pan, 1); yield } },
   // Stone, a long way up, and one door that has never shut properly
   *manor(t) { t.hiss({ under: 170, loud: 1.2, swells: 4, least: 0.25 }); yield; t.hiss({ under: 620, over: 340, loud: 0.8, swells: 3, least: 0, late: 1 }); yield; t.hiss({ under: 1700, over: 1050, loud: 0.42, swells: 5, least: 0, late: 2 }); yield; for (const [at, loud, pan] of [[5.2, 0.4, -0.8], [16.6, 0.3, 0.7], [17.3, 0.2, 0.7], [29.4, 0.36, 0.1]] as const) { t.thud(at, loud, pan, 1.1); yield } },
+  // A great deal of air, none of it in any hurry, going past the edge of something soft
+  *clouds(t) { t.hiss({ under: 240, loud: 1.5, swells: 3, least: 0.3 }); yield; t.hiss({ under: 900, over: 260, loud: 0.8, swells: 5, least: 0.1, late: 1.3 }); yield; t.hiss({ under: 2600, over: 1300, loud: 0.16, swells: 7, least: 0, late: 2.2 }); yield; t.hiss({ under: 560, over: 430, loud: 0.3, swells: 4, least: 0, late: 3.1 }) },
   // A hangar with nobody in charge, and a compressor that cuts in when it feels like it
   *sandbox(t) { for (let i = 0; i < 44; i++) { t.thud(4 + i * 0.14, 0.05 * Math.min(1, i / 5, (44 - i) / 9), 0.7, 14, 0.09); yield } t.hiss({ under: 700, over: 120, loud: 0.5, swells: 3, least: 0.25 }) },
   // The sea, on the other side of a thin wall

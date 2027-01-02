@@ -1,3 +1,4 @@
+import { ruin as age, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DataArrayTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three'
@@ -21,7 +22,7 @@ function brushes() {
     shader.uniforms.uSheets = { value: map }
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint; varying float vLayer; varying vec2 vSheet;').replace('#include <begin_vertex>', `vTint = aTint.rgb * aTint.rgb * ${(BRIGHTEST / 65025).toFixed(9)}; vLayer = aTint.a; vSheet = uv;\n#include <begin_vertex>`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uSheets; varying vec3 vTint; varying float vLayer; varying vec2 vSheet;').replace('#include <map_fragment>', `vec4 seen = texture( uSheets, vec3( vSheet, floor( vLayer + 0.5 ) ) ); diffuseColor.rgb *= vTint * seen.rgb;${clear ? ' diffuseColor.a *= 0.16 + seen.a * 0.34;' : ''}`)
-  }), solid = mix(false), glass = mix(true); glass.customProgramCacheKey = () => 'west-glass'; solid.customProgramCacheKey = () => 'west'; return { map, solid, glass }
+  }), solid = mix(false), glass = mix(true); glass.customProgramCacheKey = () => 'west-glass'; solid.customProgramCacheKey = () => 'west'; age(solid, RUINS.wildwest); return { map, solid, glass }
 }
 let ready: Promise<Piece[]> | null = null
 /** Put together on another thread, a good while before anybody gets here. Old headsets that cannot do that wait for it. */

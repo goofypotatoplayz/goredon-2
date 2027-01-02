@@ -147,7 +147,7 @@ export function useFingertips(controllers: Group[], fingerVisuals: RefObject<Arr
 
 /** Everywhere there is to go, two across */
 const PLACES: readonly { map: GameMap; name: string; note: string; tint?: string }[] = [
-  { map: 'cargo', name: 'CARGO HOLD', note: 'THREE OF THEM LOOSE' }, { map: 'mall', name: 'BE THE MONSTER', note: 'BTM. BRING PEOPLE' }, { map: 'sandbox', name: 'SANDBOX', note: 'NO CLOCK, NO RULES' }, { map: 'colossal', name: 'COLOSSAL', note: 'BRICKS, GIANTS, AND YOU', tint: '#1f5f9c' }, { map: 'lastcall', name: 'LAST CALL', note: 'ONE OF THE CUPS IS POISONED', tint: '#4a1712' },
+  { map: 'cargo', name: 'CARGO HOLD', note: 'THREE OF THEM LOOSE' }, { map: 'mall', name: 'BE THE MONSTER', note: 'BTM. BRING PEOPLE' }, { map: 'sandbox', name: 'SANDBOX', note: 'NO CLOCK, NO RULES' }, { map: 'colossal', name: 'COLOSSAL', note: 'BRICKS, GIANTS, AND YOU', tint: '#1f5f9c' }, { map: 'lastcall', name: 'LAST CALL', note: 'ONE OF THE CUPS IS POISONED', tint: '#4a1712' }, { map: 'clouds', name: 'CLOUDS', note: 'LEAVE YOUR ARMS AT THE TOP', tint: '#4f5b60' },
   { map: 'challenge-easy', name: 'LIFT SHAFT: EASY', note: 'IT IS NOT' }, { map: 'challenge-hard', name: 'LIFT SHAFT: HARD', note: 'IT IS' }, { map: 'challenge-impossible', name: 'LIFT SHAFT: IMPOSSIBLE', note: 'HORNS AT THE TOP' },
 ]
 /** There is only so much room on a button */
@@ -261,7 +261,7 @@ export function VRLobbyBoard({ controllers, fingerVisuals }: { controllers: Grou
         <Label y={0.7} size={0.055} color={notice ? LIT : THEME.quiet}>{notice || hints[tab]}</Label>
 
         {tab === 'maps' && PLACES.map((place, i) => (
-          <BoardButton key={place.map} x={i % 2 ? 0.85 : -0.85} y={0.4 - Math.floor(i / 2) * 0.36} width={1.64} height={0.31} color={place.tint ?? THEME.screenDim} onPress={() => { if (!busy) teleportToMap(place.map) }}>
+          <BoardButton key={place.map} x={i % 2 ? 0.85 : -0.85} y={0.44 - Math.floor(i / 2) * 0.3} width={1.64} height={0.27} color={place.tint ?? THEME.screenDim} onPress={() => { if (!busy) teleportToMap(place.map) }}>
             <Text raycast={() => {}} font={FONTS.stencil} position={[0, 0.045, 0.015]} fontSize={0.115} color={BONE} anchorX="center" anchorY="middle">{place.name}</Text>
             <Text raycast={() => {}} position={[0, -0.085, 0.015]} fontSize={0.055} color={THEME.quiet} anchorX="center" anchorY="middle">{(many => place.map === 'lastcall' && many ? `${many} SAT DOWN ALREADY` : place.map.startsWith('challenge-') && wanted.length ? `CURSED. PAYS ${payFor(place.map.slice(10) as ChallengeDifficulty, timesFor(wanted))} DNA, ONCE A DAY` : place.note)(players.filter(p => p.map === place.map).length)}</Text>
           </BoardButton>
@@ -296,7 +296,7 @@ export function VRLobbyBoard({ controllers, fingerVisuals }: { controllers: Grou
                 <BoardButton key={i} x={x} y={y} width={1.64} height={0.125} color={isSelected ? LIT : isMe ? '#174049' : '#0f2227'} onPress={() => { if (!isMe) setSelectedId(isSelected ? null : p.id) }}>
                   <mesh position={[-0.75, 0, 0.012]} raycast={() => {}}><circleGeometry args={[0.035, 16]} /><meshBasicMaterial color={p.color} /></mesh>
                   <Text raycast={() => {}} position={[-0.68, 0, 0.015]} fontSize={0.062} color={isSelected ? DARK : isMe ? LIT : '#e6dfcb'} anchorX="left" anchorY="middle">{`${p.username}${tag}`}</Text>
-                  <Text raycast={() => {}} position={[0.77, 0, 0.015]} fontSize={0.05} color={isSelected ? DARK : THEME.quiet} anchorX="right" anchorY="middle">{p.map === 'ship' ? 'SHIP' : p.map === 'cargo' ? 'CARGO' : p.map === 'mall' ? 'BTM' : p.map === 'sandbox' ? 'SANDBOX' : p.map === 'colossal' ? 'COLOSSAL' : p.map === 'lastcall' ? 'LAST CALL' : p.map.replace('challenge-', '').toUpperCase()}</Text>
+                  <Text raycast={() => {}} position={[0.77, 0, 0.015]} fontSize={0.05} color={isSelected ? DARK : THEME.quiet} anchorX="right" anchorY="middle">{p.map === 'ship' ? 'SHIP' : p.map === 'cargo' ? 'CARGO' : p.map === 'mall' ? 'BTM' : p.map === 'sandbox' ? 'SANDBOX' : p.map === 'colossal' ? 'COLOSSAL' : p.map === 'lastcall' ? 'LAST CALL' : p.map === 'clouds' ? 'CLOUDS' : p.map.replace('challenge-', '').toUpperCase()}</Text>
                 </BoardButton>
               )
             })}

@@ -18,6 +18,7 @@ import { vrMultiplayer } from '@/lib/multiplayer'
 import type { Play } from '@/lib/playNews'
 import { Radios, tuneOf } from '@/lib/radio'
 import { dressed, onRail, RAILS_OF, TRY_SECONDS, tryOn, type RailOf, type Tried } from '@/lib/tryOn'
+import { Baked, Near } from './Baked'
 import { Haze, NeonText } from './BusNeon'
 import { Text } from './GameText'
 import { portraitOf } from './MonsterPicker'
@@ -43,10 +44,9 @@ export function Upstairs({ controllers, fingerVisuals, them }: UpstairsProps) {
   useFrame(() => { if (small.current) small.current.visible = deck.now() === 1 })
   return <TouchContext.Provider value={touchables}><group position={[0, BUS.deck, 0]}>
     <Bulbs />
-    <pointLight position={[-0.3, 1.8, 0.6]} color="#ffdcb4" intensity={6} distance={6.5} decay={1.5} /><pointLight position={[-0.4, 1.7, 4.3]} color="#ffe9dc" intensity={6} distance={5.5} decay={1.5} />
+    <pointLight position={[-0.35, 1.8, 2.4]} color="#ffe2c6" intensity={11} distance={8} decay={1.35} />
     <group position={[STAIRS_SIGN.x, 1.9, STAIRS_SIGN.z]} rotation={[0, 0, -0.02]}><mesh position={[0, 0, -0.03]}><boxGeometry args={[1.62, 0.4, 0.05]} /><meshStandardMaterial color="#14161d" roughness={0.6} /></mesh><Haze color="#ffb52e" size={[1.7, 0.7]} position={[0, 0, -0.01]} opacity={0.3} /><NeonText color="#ffb52e" size={0.26}>VIP LOUNGE</NeonText></group>
-    <MonsterBoard them={them} standing={() => deck.now() === 1} small={small} />
-    <TryOnMirror them={them} deck={deck} />
+    <Near x={BUS.x} z={BUS.z} within={12}><MonsterBoard them={them} standing={() => deck.now() === 1} small={small} /><TryOnMirror them={them} deck={deck} /></Near>
   </group></TouchContext.Provider>
 }
 const STAIRS_SIGN = { x: -0.95, z: BUS.front + 0.14 }
@@ -170,10 +170,10 @@ function TryOnMirror({ them, deck }: { them: UpstairsProps['them']; deck: Return
 /** Bulbs all the way round, like somebody famous */
 function Frame() {
   const w = MIRROR.width / 2, h = MIRROR.height, gold = <meshStandardMaterial color="#c79a45" metalness={0.75} roughness={0.32} />
-  return <group position={[0, 0.1, 0]}>
+  return <group position={[0, 0.1, 0]}><Baked>
     {[-1, 1].map(s => <group key={s}><mesh position={[s * (w + 0.035), h / 2, 0.02]} castShadow><boxGeometry args={[0.09, h + 0.16, 0.3]} />{gold}</mesh><mesh position={[0, s < 0 ? -0.035 : h + 0.035, 0.02]}><boxGeometry args={[w * 2, 0.09, 0.3]} />{gold}</mesh>
       {Array.from({ length: 6 }, (_, i) => <mesh key={i} position={[s * (w + 0.035), 0.14 + i * (h - 0.28) / 5, 0.18]} raycast={nothing}><sphereGeometry args={[0.026, 10, 8]} /><meshBasicMaterial color="#fff2cf" toneMapped={false} /></mesh>)}</group>)}
-  </group>
+  </Baked></group>
 }
 
 // ---- The roof ----------------------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ export function BusRoofDeck({ controllers, fingerVisuals }: Hands) {
   useFrame(({ camera }) => { const set = sets.get('boombox')!; camera.getWorldPosition(ear); set.on = busRoof.on; set.loud = busRoof.on ? fades(set.at.distanceTo(ear), MUSIC_CARRIES) : 0; radios.update(sets); hushMusic(set.loud > 0.12, 0.15) })
   const press = (what: 'power' | 'skip') => { if (deck.now() !== 2) return; const now = busRoof[what](); playBoomboxButton(!!now); vrMultiplayer.play({ kind: 'boombox', on: now }) }
   const pull = () => { if (deck.now() !== 2 || Math.hypot(deck.at.x - BUS.x - HORN.x, deck.at.z - BUS.z - HORN.z) > 2) return false; playChainTug(0.7); if (!busRoof.horn(performance.now())) return true; blow(); vrMultiplayer.play({ kind: 'bus-horn' }); return true }
-  return <TouchContext.Provider value={touchables}><group position={[0, BUS.roof, 0]}><RoofLights /><Boombox on={on} press={press} /><Horn controllers={controllers} pull={pull} /></group></TouchContext.Provider>
+  return <TouchContext.Provider value={touchables}><group position={[0, BUS.roof, 0]}><RoofLights /><Near x={BUS.x} z={BUS.z} within={14}><Boombox on={on} press={press} /><Horn controllers={controllers} pull={pull} /></Near></group></TouchContext.Provider>
 }
 const blow = () => from({ x: BUS.x + HORN.x, y: BUS.roof + 1.2, z: BUS.z + HORN.z - 0.2 }, near => playBusHorn(near), HORN_CARRIES)
 
@@ -201,7 +201,7 @@ const blow = () => from({ x: BUS.x + HORN.x, y: BUS.roof + 1.2, z: BUS.z + HORN.
 function RoofLights() {
   const spots = useMemo(() => { const out: Array<[number, number]> = []; for (let z = BUS.front + 0.3; z < BUS.back; z += 0.62) out.push([-BUS.halfWidth + 0.03, z], [BUS.halfWidth - 0.03, z]); for (let x = -1.5; x < 1.8; x += 0.6) out.push([x, BUS.front + 0.03], [x, BUS.back - 0.03]); return out }, [])
   const place = (mesh: InstancedMesh | null) => { if (!mesh) return; const bulb = new Object3D(); spots.forEach(([x, z], i) => { bulb.position.set(x, BUS.rail - BUS.roof - 0.09, z); bulb.updateMatrix(); mesh.setMatrixAt(i, bulb.matrix); mesh.setColorAt(i, new Color(BULB_INKS[i % 7 % BULB_INKS.length])) }); mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true }
-  return <><instancedMesh ref={place} args={[undefined, undefined, spots.length]} raycast={nothing} frustumCulled={false}><sphereGeometry args={[0.022, 8, 6]} /><meshBasicMaterial toneMapped={false} /></instancedMesh><pointLight position={[0.2, 1.7, 1.2]} color="#ffd9a8" intensity={15} distance={8.5} decay={1.4} /></>
+  return <><instancedMesh ref={place} args={[undefined, undefined, spots.length]} raycast={nothing} frustumCulled={false}><sphereGeometry args={[0.022, 8, 6]} /><meshBasicMaterial toneMapped={false} /></instancedMesh></>
 }
 function Boombox({ on, press }: { on: number; press: (what: 'power' | 'skip') => void }) {
   const cones = useRef<Array<Group | null>>([]), bars = useRef<Array<Mesh | null>>([]), reels = useRef<Array<Group | null>>([]), box = useRef<Group>(null)
@@ -214,22 +214,22 @@ function Boombox({ on, press }: { on: number; press: (what: 'power' | 'skip') =>
   return <group position={[BOOMBOX.x, 0, BOOMBOX.z]} rotation={[0, BOOMBOX.yaw, 0]}>
     {/* It is stood on a milk crate */}
     <mesh position={[0, 0.07, -0.02]} castShadow><boxGeometry args={[0.66, 0.14, 0.32]} /><meshStandardMaterial color="#2f7dc4" roughness={0.7} /></mesh>
-    <group ref={box}><group position={[0, 0.14, 0]}>
+    <group ref={box}><Baked><group position={[0, 0.14, 0]}>
       <mesh position={[0, 0.17, 0]} castShadow><boxGeometry args={[0.72, 0.34, 0.17]} />{chrome}</mesh><mesh position={[0, 0.17, 0.005]}><boxGeometry args={[0.7, 0.32, 0.17]} />{black}</mesh>
       {[-1, 1].map((s, i) => <group key={s} position={[s * 0.235, 0.15, 0.092]}>
         <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.108, 0.108, 0.012, 30]} />{chrome}</mesh>
-        <group ref={n => { cones.current[i] = n }}><mesh position={[0, 0, 0.004]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.094, 0.05, 0.012, 30]} /><meshStandardMaterial color="#2b2d35" roughness={0.9} /></mesh><mesh position={[0, 0, 0.012]}><sphereGeometry args={[0.03, 16, 10]} />{chrome}</mesh></group>
+        <group ref={n => { cones.current[i] = n }} userData={{ live: true }}><mesh position={[0, 0, 0.004]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.094, 0.05, 0.012, 30]} /><meshStandardMaterial color="#2b2d35" roughness={0.9} /></mesh><mesh position={[0, 0, 0.012]}><sphereGeometry args={[0.03, 16, 10]} />{chrome}</mesh></group>
       </group>)}
       {/* The tape, going round */}
       <mesh position={[0, 0.115, 0.093]}><boxGeometry args={[0.19, 0.11, 0.008]} /><meshStandardMaterial color="#e9dfc6" roughness={0.7} /></mesh><mesh position={[0, 0.108, 0.0975]}><boxGeometry args={[0.12, 0.04, 0.004]} /><meshStandardMaterial color="#17181c" /></mesh>
-      {[-1, 1].map((s, i) => <group key={s} ref={n => { reels.current[i] = n }} position={[s * 0.036, 0.108, 0.1005]}><mesh><torusGeometry args={[0.012, 0.004, 6, 6]} /><meshStandardMaterial color="#ffffff" /></mesh></group>)}
+      {[-1, 1].map((s, i) => <group key={s} userData={{ live: true }} ref={n => { reels.current[i] = n }} position={[s * 0.036, 0.108, 0.1005]}><mesh><torusGeometry args={[0.012, 0.004, 6, 6]} /><meshStandardMaterial color="#ffffff" /></mesh></group>)}
       <mesh position={[0, 0.225, 0.093]}><boxGeometry args={[0.2, 0.07, 0.008]} /><meshBasicMaterial color="#0a1410" /></mesh>
-      {Array.from({ length: 9 }, (_, i) => <mesh key={i} ref={n => { bars.current[i] = n }} position={[(i - 4) * 0.0205, 0.225, 0.099]} raycast={nothing}><planeGeometry args={[0.014, 0.055]} /><meshBasicMaterial color={['#59ff8c', '#ffe14d', '#ff4fa0'][i % 3]} toneMapped={false} /></mesh>)}
+      {Array.from({ length: 9 }, (_, i) => <mesh key={i} userData={{ live: true }} ref={n => { bars.current[i] = n }} position={[(i - 4) * 0.0205, 0.225, 0.099]} raycast={nothing}><planeGeometry args={[0.014, 0.055]} /><meshBasicMaterial color={['#59ff8c', '#ffe14d', '#ff4fa0'][i % 3]} toneMapped={false} /></mesh>)}
       <mesh position={[0, 0.4, 0]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.013, 0.5, 4, 10]} />{chrome}</mesh>{[-1, 1].map(s => <mesh key={s} position={[s * 0.25, 0.37, 0]}><boxGeometry args={[0.022, 0.07, 0.022]} />{chrome}</mesh>)}
       <mesh position={[0.31, 0.52, -0.05]} rotation={[0.1, 0, -0.42]}><cylinderGeometry args={[0.003, 0.005, 0.44, 6]} />{chrome}</mesh>
       <group position={[-0.17, 0.305, 0.075]} rotation={[-0.35, 0, 0]}><BoardButton x={0} y={0} width={0.3} height={0.07} fontSize={0.038} label={on ? 'STOP' : 'PLAY'} color={on ? '#e0505c' : '#2fd07c'} textColor={INK} onPress={() => press('power')} /><BoardButton x={0.33} y={0} width={0.28} height={0.07} fontSize={0.036} label="NEXT TAPE" color="#ffcf3f" textColor={INK} onPress={() => press('skip')} /></group>
       <Text raycast={nothing} position={[0, 0.02, 0.093]} fontSize={0.026} color={YELLOW} anchorX="center" anchorY="middle">{on ? (tuneOf(on)?.name ?? '').toUpperCase() : 'JERRYSONIC 80'}</Text>
-    </group></group>
+    </group></Baked></group>
   </group>
 }
 
@@ -254,12 +254,12 @@ function Horn({ controllers, pull }: { controllers: Group[]; pull: () => boolean
     <mesh position={[0, 0.62, 0]} castShadow><cylinderGeometry args={[0.028, 0.034, 1.24, 14]} /><meshStandardMaterial color="#c3271d" roughness={0.4} metalness={0.4} /></mesh><mesh position={[0, 0.02, 0]}><cylinderGeometry args={[0.11, 0.13, 0.04, 20]} /><meshStandardMaterial color="#23272a" metalness={0.6} roughness={0.4} /></mesh>
     <mesh position={[0, 1.22, 0.13]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.014, 0.014, 0.28, 10]} /><meshStandardMaterial color="#23272a" metalness={0.6} roughness={0.4} /></mesh>
     <group ref={brass} position={[0, 1.26, -0.02]}>{[-1, 1].map((x, i) => <group key={x} position={[x * 0.075, i * 0.012, 0]} rotation={[-Math.PI / 2, 0, x * 0.06]}><mesh castShadow><cylinderGeometry args={[0.022, 0.026, 0.34 - i * 0.07, 14]} />{metal}</mesh><mesh position={[0, 0.235 - i * 0.035, 0]} castShadow><cylinderGeometry args={[0.088 - i * 0.012, 0.024, 0.15, 24, 1, true]} /><meshStandardMaterial color="#d9a83c" metalness={0.85} roughness={0.22} side={2} /></mesh><mesh position={[0, -0.17 + i * 0.035, 0]}><sphereGeometry args={[0.032, 14, 10]} />{metal}</mesh></group>)}</group>
-    <group ref={chain}>
+    <group ref={chain}><Baked>
       {Array.from({ length: links }, (_, i) => <mesh key={i} position={[0, 1.2 - i * 0.043, 0.26]} rotation={[0, i % 2 * Math.PI / 2, 0]} scale={[0.7, 1.25, 1]} raycast={nothing}><torusGeometry args={[0.017, 0.0045, 6, 12]} /><meshStandardMaterial color="#cfd6da" metalness={0.85} roughness={0.25} /></mesh>)}
       <mesh position={[0, REST + 0.01, 0.26]}><torusGeometry args={[0.062, 0.014, 10, 26]} /><meshStandardMaterial color="#c3271d" roughness={0.4} emissive="#c3271d" emissiveIntensity={0.25} /></mesh>
       {/* Bigger than it looks, for a mouse */}
       <mesh position={[0, REST + 0.08, 0.26]} visible={false} onPointerDown={e => { e.stopPropagation(); s.want = 1; if (pull()) s.shake = 1 }}><boxGeometry args={[0.24, 0.42, 0.24]} /><meshBasicMaterial /></mesh>
-    </group>
+    </Baked></group>
     <Placard>PULL FOR HORN</Placard>
   </group>
 }

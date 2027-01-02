@@ -15,6 +15,7 @@ import { smoke } from './burstsOf'
 import { dryness, faceOf, lieOn, MIRRORED, Ring, runOf, skid, Strand, TILE, type Touch } from './gore'
 import { litterOf, MANNERS, type Litter } from './goreShapes'
 import type { Ground } from './ground'
+import { ease } from './ease'
 import { FEEL } from './tuning'
 
 /** Shared, fixed-size pools for everything that bleeds: the dummy, the goose and his victims. */
@@ -144,7 +145,7 @@ function haze(at: Vector3, direction: Vector3, count: number, speed: number) {
   if (speed < 4.4 || count < 6) return
   // One thing happening makes one cloud, however many calls it takes
   if (blood.time - hazed.at > 0.12) hazed.left = 9
-  hazed.at = blood.time; const many = Math.min(hazed.left, 1 + Math.round(count / 30), 5); hazed.left -= many
+  hazed.at = blood.time; const many = Math.min(hazed.left, 1 + Math.round(count / 30), Math.round(5 * ease.level)); hazed.left -= many
   if (many > 0) smoke(at, way.copy(direction).normalize().multiplyScalar(speed * 0.16).setY(way.y * 0.6 + 0.12), { many, size: 0.09 + Math.min(0.12, count * 0.0011), grows: 0.55 + speed * 0.05, life: 1.1, colour: [0.016, 0.045, 0.17], alpha: count < 12 ? 0.12 : 0.17, wide: 0.14 })
   // And it goes on whatever is behind them, as a great many dots
   if (count < 20 || !touch) return
@@ -166,7 +167,7 @@ export const blood = {
   /** Throw droplets from a point along a direction (metres per second). */
   spray(at: Vector3, direction: Vector3, { count = 12, speed = 2.4, spread = 0.6, size = 0.012 } = {}) {
     // A drip is a drip. Anything more than that comes out as hard as the dial says.
-    const many = count < 3 ? count : Math.min(MOST_SPRAY, Math.round(count * FEEL.gore.blood)), thick = FEEL.gore.thick
+    const many = count < 3 ? count : Math.min(MOST_SPRAY, Math.round(count * FEEL.gore.blood * ease.level)), thick = FEEL.gore.thick
     for (let i = 0; i < many; i++) {
       const drop = drops[next.drop++ % DROPS]
       drop.position.copy(at); drop.clear = drop.drip = false; drop.deck = NaN
@@ -250,6 +251,10 @@ export const blood = {
     jitter(organ.position.copy(at), 0.06)
     jitter(organ.velocity.set(0, speed * 0.8, 0), speed * 1.7)
     organ.size = ORGAN_SIZE[kind]; organ.kind = kind; start(organ)
+  },
+  /** Wash some of it away: whatever is anywhere that this says it is */
+  wash(where: (at: Vector3) => boolean) {
+    for (const s of splats) if (s.alive && where(s.position)) { s.alive = false; s.fresh = true } for (const d of drops) if (d.life > 0 && where(d.position)) d.life = 0; for (const c of loose) if (c.alive && where(c.position)) c.alive = false; for (const s of strands) if (s.alive && where(s.at[0])) s.alive = false; for (const d of drips) if (d.left > 0 && where(d.at)) d.left = 0
   },
   /** Wash everything away */
   clear() {

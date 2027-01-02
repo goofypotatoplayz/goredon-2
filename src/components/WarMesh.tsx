@@ -1,3 +1,4 @@
+import { ruin, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DataArrayTexture, Group, Mesh, MeshBasicMaterial, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Vector3, Vector4 } from 'three'
@@ -26,7 +27,7 @@ function brush() {
       vTint = aTint.rgb * aTint.rgb * ${(BRIGHTEST / 65025).toFixed(9)}; vLayer = aTint.a; vSheet = uv; transformed.xz += step( length( position.xz - uShaking.xy ), uShaking.z ) * uShaking.w * max( 0.0, position.y ) * 0.012 * vec2( sin( uNow * 31.0 + position.y * 0.3 ), sin( uNow * 23.0 + 1.0 ) );`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uSheets; varying vec3 vTint; varying float vLayer; varying vec2 vSheet;').replace('#include <map_fragment>', 'diffuseColor.rgb *= vTint * texture( uSheets, vec3( vSheet, floor( vLayer + 0.5 ) ) ).rgb;')
   }
-  return { map, material }
+  return { map, material: ruin(material, RUINS.warzone) }
 }
 /** Put together on another thread, a good while before anybody gets here. Old headsets that cannot do that wait for it. */
 function fetchPieces(): Promise<Piece[]> {

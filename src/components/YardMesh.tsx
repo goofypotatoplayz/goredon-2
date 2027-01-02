@@ -1,3 +1,5 @@
+import { ruin, RUINS } from '@/lib/ruin'
+import { placeAt } from '@/lib/mallLook'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
@@ -31,7 +33,7 @@ export function YardMesh({ yard, mood, cells, far }: { yard: Yard; mood: Mood; /
   const root = useMemo(() => {
     const group = new Group(), pen = new Cutter<YardSkin>(YARD_REPEATS); for (const draw of yard.drawings) draw(pen)
     for (const { skin, shape } of pen.build()) {
-      const whole = lightShape(shape, yard, mood), material = new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true }), pieces = cells && shape.index!.count > 24000 ? cutUp(whole, cells) : [whole]; if (pieces[0] !== whole) whole.dispose()
+      const whole = lightShape(shape, yard, mood), material = ruin(new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true }), RUINS[placeAt(yard.z) as keyof typeof RUINS]), pieces = cells && shape.index!.count > 24000 ? cutUp(whole, cells) : [whole]; if (pieces[0] !== whole) whole.dispose()
       for (const piece of pieces) { const mesh = new Mesh(piece, material); mesh.name = skin; mesh.raycast = nothing; mesh.matrixAutoUpdate = false; group.add(mesh) }
     }
     return group

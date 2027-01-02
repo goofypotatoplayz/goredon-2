@@ -44,6 +44,8 @@ export const bleeding = (wounds: Wounds, trickles = 9, spread = 1) => (shader: W
           float amount = wounds[i].w;
           if (amount <= 0.0) continue;
           vec3 off = vSkin - wounds[i].xyz;
+          // Nowhere near this one, and not underneath it either
+          if (dot(off.xz, off.xz) > 0.056 * spread * spread || off.y > 0.24 * spread || -off.y > max(0.24 * spread, 0.47 * amount)) continue;
           float ragged = length(off) / spread + skinNoise(vSkin) * 0.022;
           // A blow is only sore to begin with. It bleeds when there has been another one on top of it.
           float bleeds = i < ${TORN_AT} ? 1.0 : smoothstep(0.25, 0.6, amount) * (0.35 + 0.65 * smoothstep(0.3, 0.62, meatNoise(vSkin * 34.0 + float(i))));
@@ -62,12 +64,15 @@ export const bleeding = (wounds: Wounds, trickles = 9, spread = 1) => (shader: W
       }`)
     .replace('#include <map_fragment>', `#include <map_fragment>
       vec3 soaking = soaked(); float soak = soaking.x, open = soaking.y;
-      float raw = meatNoise(vec3(vSkin.x * 420.0, vSkin.y * 60.0, vSkin.z * 420.0)), clot = meatNoise(vSkin * 60.0);
+      float raw = 0.5, clot = 0.5;
+      // Most of anybody, most of the time, has nothing the matter with it
+      if (soak + open + soaking.z > 0.001) {
+      raw = meatNoise(vec3(vSkin.x * 420.0, vSkin.y * 60.0, vSkin.z * 420.0)); clot = meatNoise(vSkin * 60.0);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${either('vec3(0.84, 0.36, 0.38)', 'vec3(0.7, 0.74, 0.95)')}, soaking.z * (0.45 + 0.35 * clot));
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(${goreLight('0.012, 0.05, 0.36')}, ${goreLight('0.004, 0.015, 0.13')}, 0.5 + 0.5 * skinNoise(vSkin * 0.6)) * (0.75 + 0.5 * clot), soak * 0.95);
       // Skin first, then what is under it, then what is under that
       diffuseColor.rgb = mix(diffuseColor.rgb, ${either('vec3(0.62, 0.27, 0.15)', 'vec3(0.2, 0.42, 0.66)')}, smoothstep(0.05, 0.45, open) * (1.0 - smoothstep(0.45, 0.95, open)) * 0.7);
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(${either('vec3(0.2, 0.008, 0.008)', 'vec3(0.006, 0.02, 0.16)')}, ${either('vec3(0.55, 0.075, 0.05)', 'vec3(0.04, 0.16, 0.6)')}, raw), smoothstep(0.5, 0.85, open));`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(${either('vec3(0.2, 0.008, 0.008)', 'vec3(0.006, 0.02, 0.16)')}, ${either('vec3(0.55, 0.075, 0.05)', 'vec3(0.04, 0.16, 0.6)')}, raw), smoothstep(0.5, 0.85, open)); }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.07 + 0.16 * clot, max(soak, open));')
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.03, max(soak, soaking.z * 0.7));')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nfloat skinHigh = open * (raw * 0.35 - 0.7) + soak * clot * 0.35;\n${BUMPED('skinHigh', '0.0042')}`)

@@ -27,23 +27,27 @@ import { FONTS, Text } from './GameText'
 import { Lever } from './Lever'
 import { nothing } from './MallParts'
 import { portraitOf } from './MonsterPicker'
+import { Hangings } from './Hangings'
 import { Outside, SandHall } from './SandHall'
 import { SmokeBreak } from './SmokeBreak'
 import { BoardButton, TouchContext, useFingertips, type Touchable } from './VRLobbyBoard'
+import { inWhite } from '@/lib/whiteRoom'
+import { rinse, WhiteRoom } from './WhiteRoom'
 import { WarSky, type Beam } from './WarSky'
 
 const useLevers = () => useSyncExternalStore(levers.subscribe, () => levers.revision, () => 0)
 const v = new Vector3(), w = new Vector3(), place = (x: number, y: number, z: number) => v.set(SANDBOX.x + x, y, SANDBOX.z + z)
 /** Moves one, here and in everybody else's game */
 function pull(which: Switch, on: boolean, at: readonly [number, number] | null, tell = true) {
-  const now = performance.now(); if (which === 'press' && now - levers.since.press < 4600) return
+  const now = performance.now(); if (which === 'hose') { rinse(); blood.wash(at => inWhite(at.x - SANDBOX.x, at.y, at.z - SANDBOX.z, 0.06)); for (const t of [...loose.things.values()]) if (!t.held && !t.up && (hollow(t.kind) || t.who) && inWhite(t.at.x - SANDBOX.x, t.at.y, t.at.z - SANDBOX.z)) loose.remove(t.id); if (tell) vrMultiplayer.play({ kind: 'switch', which, on: true }); return }
+  if (which === 'press' && now - levers.since.press < 4600) return
   throwLever(which, on, now); const spot = at && place(at[0], 1.2, at[1]).clone(), said = (sound: (near: number) => void) => spot ? from(spot, sound, 26) : sound(1)
   said(near => playLeverSound(0.9 * near)); if (which === 'press') from(place(PRESS.x, 2, PRESS.z), near => playPressSound(0.9 * near), 45)
   if (which === 'free') { mallRun.free = on; playPingSound(on ? 0.6 : 0.25) }
   if (which === 'lane') for (const g of LANE_GORDONS) if (on) loose.add(g); else loose.remove(g.id)
   if (tell) vrMultiplayer.play({ kind: 'switch', which, on })
 }
-const LEVERS: Record<Switch, readonly [number, number] | null> = { free: null, war: null, press: PRESS.lever, saws: SAWS.lever, fan: FAN.lever, lane: LANE.lever }
+const LEVERS: Record<Switch, readonly [number, number] | null> = { free: null, war: null, press: PRESS.lever, saws: SAWS.lever, fan: FAN.lever, lane: LANE.lever, hose: null }
 
 /** A panel standing on its own, and whatever is on the front of it */
 function Console({ at: { x, z, yaw, tall }, title, children }: { at: Panel; title: string; children: ReactNode }) {
@@ -195,7 +199,7 @@ export function Sandbox({ controllers, fingerVisuals, pressing }: { controllers:
   useEffect(() => {
     resetLevers(); mallRun.free = false
     const hear = (who: string, play: Play) => {
-      if (play.kind === 'switch') { if (levers.on[play.which] !== play.on || play.which === 'press') pull(play.which, play.on, LEVERS[play.which], false) }
+      if (play.kind === 'switch') { if (levers.on[play.which] !== play.on || play.which === 'press' || play.which === 'hose') pull(play.which, play.on, LEVERS[play.which], false) }
       else if (play.kind === 'hit' && canDie({ x: play.at[0], z: play.at[2] }) && past.current) mallRun.hurt(Math.min(40, play.hard), 'fist', new Vector3(...play.aim).multiplyScalar(6))
       else if (play.kind === 'hello' && vrMultiplayer.eldest('sandbox', who) === vrMultiplayer.localId) for (const which of Object.keys(levers.on) as Switch[]) if (which !== 'press' && levers.on[which] !== (which === 'lane')) vrMultiplayer.play({ kind: 'switch', which, on: levers.on[which] }, who)
     }
@@ -204,10 +208,10 @@ export function Sandbox({ controllers, fingerVisuals, pressing }: { controllers:
   }, [])
   const { war } = levers.on
   return <TouchContext.Provider value={touchables}>
-    <SandHall /><Crossing past={past} />
+    <SandHall /><group position={[SANDBOX.x, 0, SANDBOX.z]}><Hangings where="sandbox" /></group><Crossing past={past} />
     {war ? <WarSky x={SANDBOX.x} z={SANDBOX.z} half={HALF} beams={BEAMS} clock={() => Date.now() / 1000 % 6000} seed={() => 7} siren={() => false} /> : <Outside />}
     <group position={[SANDBOX.x, 0, SANDBOX.z]} name="sandbox">
-      <Morphs controllers={controllers} /><Maker /><Machines /><Consequences pressing={pressing} />
+      <Morphs controllers={controllers} /><Maker /><Machines /><Consequences pressing={pressing} /><WhiteRoom controllers={controllers} onHose={() => pull('hose', true, null)} />
       <Post which="press" name="PRESS" controllers={controllers} springs /><Post which="saws" name="SAWS" controllers={controllers} /><Post which="fan" name="FAN" controllers={controllers} /><Post which="lane" name="LANE" controllers={controllers} />
       <mesh position={[PAD.x, 0.03, PAD.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={nothing}><ringGeometry args={[PAD.r - 0.24, PAD.r - 0.16, 40]} /><meshBasicMaterial color={[1.1, 0.62, 0.2]} transparent opacity={0.5} blending={AdditiveBlending} depthWrite={false} /></mesh>
     </group>

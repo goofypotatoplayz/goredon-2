@@ -49,13 +49,15 @@ export function tornOff(eyes: Vector3, turn: Quaternion, towards: Vector3): 0 | 
 }
 /** Into a socket, whoever is pushing. Anybody's arm fits anybody: they were all put together by the same people. */
 export function plugIn(thing: Thing, socket: Socket, at: Vector3, aim: Vector3) {
-  if (!isLimb(thing.kind) || limbs.arms[socket]) return false
+  if (!isLimb(thing.kind) || limbs.arms[socket] || thing.kind === 'wing' && socket > 1) return false
   const own = thing.kind === 'arm' && thing.who === me() && socket < 2
   // From wherever it was held, and in from there. It has never been a short way.
   limbs.slack[socket] = { off: shoulderOf(thing, new Vector3()).sub(at).clampLength(0, 0.7), out: false, strain: 0 }
   limbs.arms[socket] = own ? 'own' : { kind: thing.kind, colour: thing.colour, ...(thing.who && { who: thing.who }), ...(thing.cut && { cut: thing.cut }) }
   for (const i of [0, 1] as const) if (limbs.lost[i] === thing.id) limbs.lost[i] = null
   limbs.fresh.delete(thing.id); gone(thing.id); say('on', at, aim); limbs.changed()
+  // What to do with those is painted on the rack they came off
+  if (thing.kind === 'wing') return true
   const whos = whose(thing.cut)
   if (isGraft(thing.kind)) toast(whos ? labelOf(whos) : GRAFTS[thing.kind].name, { description: GRAFTS[thing.kind].does }); else if (thing.kind !== 'arm') toast(SPOILS[thing.kind].name, { description: SPOILS[thing.kind].does })
   if (socket > 1 && limbs.canStand) toast('You could stand on those.', { description: 'B on the right controller gets you up on them, and down again. \\ on a keyboard.', duration: 4200 })
@@ -127,8 +129,8 @@ export const BENCHED: ThingNews[] = FIVE.map((kind, i) => benched(kind, i, `c:be
 export function restock(): ThingNews[] { return FIVE.flatMap((kind, i) => { const spot = benched(kind, i, ''); return [...loose.things.values()].some(t => t.kind === kind && !t.held && Math.hypot(t.at.x - spot.at[0], t.at.z - spot.at[2]) < 0.8 && t.at.y > BENCH.top - 0.3) ? [] : [{ ...spot, id: newId(me()) }] }) }
 
 /** The nearest open socket to the shoulder end of something, near enough to go in */
-export function socketNear(end: Vector3, reach: number, eyes: Vector3, turn: Quaternion, yaw: number): Socket | null {
-  let best: Socket | null = null, close = reach; for (const i of SOCKETS) { if (limbs.arms[i]) continue; const far = seatOf(i, eyes, turn, yaw, v).distanceTo(end); if (far < close) { close = far; best = i } } return best
+export function socketNear(end: Vector3, reach: number, eyes: Vector3, turn: Quaternion, yaw: number, kind: LimbKind = 'arm'): Socket | null {
+  let best: Socket | null = null, close = reach; for (const i of SOCKETS) { if (limbs.arms[i] || kind === 'wing' && i > 1) continue; const far = seatOf(i, eyes, turn, yaw, v).distanceTo(end); if (far < close) { close = far; best = i } } return best
 }
 export const shoulderOf = (t: Thing, out: Vector3) => out.set(0, 0, rootOf(isLimb(t.kind) ? t.kind : 'arm', t.cut)).applyQuaternion(t.turn).add(t.at)
 export const kindOn = (socket: Socket): LimbKind | null => { const s = limbs.arms[socket]; return s && s !== 'own' ? s.kind : null }

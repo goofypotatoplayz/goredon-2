@@ -1,3 +1,4 @@
+import { ruined, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferGeometry, CanvasTexture, Color, DoubleSide, Fog, LatheGeometry, MathUtils, Matrix4, MeshStandardMaterial, Object3D, Quaternion, RepeatWrapping, ShaderMaterial, SRGBColorSpace, Vector2, Vector3 } from 'three'
@@ -132,12 +133,12 @@ export function LastCallRoom() {
     <Dark />
     <Lights chairs={chairs} />
     {/* There are no walls to see. The floor is the only thing at this height, and it stops where the lamp does. */}
-    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={nothing}><planeGeometry args={[ROOM.half * 2, ROOM.half * 2]} /><meshStandardMaterial map={look.floor} roughness={0.78} /></mesh>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={nothing}><planeGeometry args={[ROOM.half * 2, ROOM.half * 2]} /><meshStandardMaterial ref={ruined(RUINS.lastcall)} map={look.floor} roughness={0.78} /></mesh>
     <group>
-      <mesh position={[0, TABLE.top - TABLE.thick / 2, 0]} castShadow receiveShadow raycast={nothing}><cylinderGeometry args={[radius, radius - 0.015, TABLE.thick, 72]} />{['side', 'top', 'under'].map((part, i) => <meshStandardMaterial key={part} attach={`material-${i}`} color={i === 1 ? '#ffffff' : '#3b2013'} map={i === 1 ? look.top : null} roughness={i === 1 ? 0.46 : 0.7} />)}</mesh>
+      <mesh position={[0, TABLE.top - TABLE.thick / 2, 0]} castShadow receiveShadow raycast={nothing}><cylinderGeometry args={[radius, radius - 0.015, TABLE.thick, 72]} />{['side', 'top', 'under'].map((part, i) => <meshStandardMaterial key={part} ref={ruined(RUINS.lastcall)} attach={`material-${i}`} color={i === 1 ? '#ffffff' : '#3b2013'} map={i === 1 ? look.top : null} roughness={i === 1 ? 0.46 : 0.7} />)}</mesh>
       <mesh position={[0, 0.4, 0]} castShadow raycast={nothing}><cylinderGeometry args={[0.1, 0.17, 0.72, 14]} /><meshStandardMaterial color={DARK} roughness={0.7} /></mesh>
       <mesh position={[0, 0.05, 0]} castShadow raycast={nothing}><cylinderGeometry args={[radius * 0.36, radius * 0.46, 0.1, 28]} /><meshStandardMaterial color={DARK} roughness={0.7} /></mesh>
     </group>
-    <instancedMesh ref={seats} args={[look.chair, undefined, CHAIRS[CHAIRS.length - 1]]} castShadow receiveShadow frustumCulled={false} raycast={nothing}><meshStandardMaterial vertexColors roughness={0.6} /></instancedMesh>
+    <instancedMesh ref={seats} args={[look.chair, undefined, CHAIRS[CHAIRS.length - 1]]} castShadow receiveShadow frustumCulled={false} raycast={nothing}><meshStandardMaterial ref={ruined(RUINS.lastcall)} vertexColors roughness={0.6} /></instancedMesh>
   </group>
 }
