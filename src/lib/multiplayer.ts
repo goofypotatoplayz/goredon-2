@@ -61,7 +61,7 @@ export interface NetworkPlayer {
   arms?: (Tool | null)[]
   /** Which cart they are in, and where */
   cart?: Ride
-  map: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
+  map: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall' | 'clouds' | 'challenge-easy' | 'challenge-hard' | 'challenge-impossible'
   head: VRTransform
   leftHand: VRTransform
   rightHand: VRTransform
@@ -181,7 +181,7 @@ const JOIN_TIMEOUT_MS = 8000
 /** The host is heard from at least once a second, so this much silence means it is gone. */
 const HOST_SILENT_AFTER_MS = 6000
 const PUBLIC_LOBBY = /^LOBBY-(\d+)$/
-const MAPS: readonly NetworkPlayer['map'][] = ['ship', 'cargo', 'mall', 'sandbox', 'colossal', 'lastcall', 'challenge-easy', 'challenge-hard', 'challenge-impossible']
+const MAPS: readonly NetworkPlayer['map'][] = ['ship', 'cargo', 'mall', 'sandbox', 'colossal', 'lastcall', 'clouds', 'challenge-easy', 'challenge-hard', 'challenge-impossible']
 
 /** Uppercase letters, digits and inner dashes: what the board can type and a peer address can hold. */
 export function cleanRoomCode(code: string): string {

@@ -182,6 +182,16 @@ export const PROPS: Prop[] = [
   // Spares, for something
   prop('crate', at(559, 1738), 1, 1, 0.9, 0.12), prop('crate', at(577, 1741), 0.8, 0.8, 0.7, -0.2), prop('engine', at(564, 1600), 1.5, 1.9, 1.8, EAST),
 ]
+/**
+ * THE SHAFT. A hatch in the floor of the dock yard that is not on any of the plans, with the lid gone and the wind coming up it. There is no bottom to it, in here.
+ * Half as wide each way as it is on the inside; the kerb round it is low enough to fall over on one side, where something has bent it.
+ */
+export const SHAFT = { ...at(449, 1386), hx: 1.3, hz: 1.12, yaw: 0.16, kerb: 0.5, bent: 0.3, thick: 0.2, /** Metres down that it stops being the cargo ship */ gone: -7, deep: 34 } as const
+const inShaftBox = (x: number, z: number, more: number) => { const dx = x - SHAFT.x, dz = z - SHAFT.z, cos = Math.cos(SHAFT.yaw), sin = Math.sin(SHAFT.yaw); return Math.abs(dx * cos - dz * sin) < SHAFT.hx + more && Math.abs(dx * sin + dz * cos) < SHAFT.hz + more }
+/** Over the hole, so there is no floor */
+export const overShaft = (x: number, z: number) => inShaftBox(x, z, 0)
+const shaftSolids: Solid[] = ([[0, 1], [0, -1], [1, 0], [-1, 0]] as const).map(([sx, sz]) => { const x = sx * (SHAFT.hx + SHAFT.thick / 2), z = sz * (SHAFT.hz + SHAFT.thick / 2), cos = Math.cos(SHAFT.yaw), sin = Math.sin(SHAFT.yaw); return { x: SHAFT.x + x * cos + z * sin, z: SHAFT.z - x * sin + z * cos, hx: sx ? SHAFT.thick / 2 : SHAFT.hx + SHAFT.thick, hz: sz ? SHAFT.thick / 2 : SHAFT.hz, yaw: SHAFT.yaw, bottom: -SHAFT.deep, top: sz === 1 ? SHAFT.bent : SHAFT.kerb } })
+
 /** Where a player stands to use the gun rack */
 export const GUN_RACK = { x: PROPS.find(p => p.kind === 'gun-rack')!.x, z: PROPS.find(p => p.kind === 'gun-rack')!.z }
 
@@ -244,7 +254,7 @@ export const LOCKERS = placeLockers()
 export const inFront = (l: Locker): Spot => ({ x: l.x + Math.sin(l.yaw) * 0.95, z: l.z + Math.cos(l.yaw) * 0.95 })
 
 const lockerSolids: Solid[] = LOCKERS.map(l => ({ x: l.x, z: l.z, hx: LOCKER.width / 2, hz: LOCKER.depth / 2, bottom: 0, top: LOCKER.height, yaw: l.yaw }))
-export const cargoSolids: readonly Solid[] = [...wallSolids, ...propSolids, ...lockerSolids, ...houseSolids]
+export const cargoSolids: readonly Solid[] = [...wallSolids, ...propSolids, ...lockerSolids, ...houseSolids, ...shaftSolids]
 /** The flesh room's door. Gone while it is open, and as solid as any wall once the Mimic has somebody inside. */
 export const fleshDoor: Solid = { x: FLESH.door.x, z: FLESH.door.z, hx: 0.2, hz: FLESH.door.width / 2 + 0.1, bottom: 0, top: LOW + 1, gone: true }
 const everything: readonly Solid[] = [...cargoSolids, fleshDoor]
@@ -266,11 +276,12 @@ const near = (x: number, z: number) => buckets.get(`${Math.floor(x / CELL)},${Ma
 
 export function cargoContact(point: Vector3): Vector3 | null {
   const r = 0.12
-  if (point.y < r) return new Vector3(0, 1, 0)
+  if (point.y < r && !overShaft(point.x, point.z)) return new Vector3(0, 1, 0)
   if (point.y > ceilingAt(point.x, point.z, point.y) - r) return new Vector3(0, -1, 0)
   return solidContact(point, near(point.x, point.z))
 }
-export const cargoFloor = (position: Vector3) => Math.max(0, solidFloor(position, position.y, near(position.x, position.z)))
+/** Nothing at all, over the shaft */
+export const cargoFloor = (position: Vector3) => Math.max(overShaft(position.x, position.z) ? -Infinity : 0, solidFloor(position, position.y, near(position.x, position.z)))
 
 /** Keeps a body inside the ship. Returns the height of whatever is underfoot. */
 export function collideCargo(position: Vector3, previous: Vector3, velocity: Vector3, height: number, radius?: number): number {
@@ -281,7 +292,7 @@ export function collideCargo(position: Vector3, previous: Vector3, velocity: Vec
     if (ceilingAt(previous.x, previous.z, previous.y)) { position.x = previous.x; position.z = previous.z } else { position.x = SPAWN.x; position.z = SPAWN.z; position.y = 0 }
     velocity.set(0, 0, 0)
   } else if (position.y + height > top) { position.y = top - height; velocity.y = Math.min(0, velocity.y) }
-  return Math.max(0, floor)
+  return Math.max(overShaft(position.x, position.z) ? -Infinity : 0, floor)
 }
 
 /** Everything that hides someone behind it: walls, and furniture taller than a player. */
@@ -289,7 +300,7 @@ const screens = everything.filter(s => s.bottom < 1 && s.top > 1.5)
 /** How far along a ray it runs into the ship, up to `most` metres. `list` narrows what can stop it. */
 export function castRay(from: Vector3, direction: Vector3, most: number, list: readonly Solid[] = everything): number {
   let reach = most
-  if (direction.y < -1e-6 && list === everything) reach = Math.min(reach, from.y / -direction.y)
+  if (direction.y < -1e-6 && list === everything) { const down = from.y / -direction.y; if (!overShaft(from.x + direction.x * down, from.z + direction.z * down)) reach = Math.min(reach, down) }
   for (const s of list) {
     if (s.gone) continue
     const ox = from.x - s.x, oz = from.z - s.z
@@ -338,6 +349,6 @@ let grid: NavGrid | null = null
 /** Where the monster can walk and climb: everywhere it fits, except the safe zone. */
 export function monsterNav(): NavGrid {
   const xs = AREAS.flatMap(a => a.points.map(p => p.x)), zs = AREAS.flatMap(a => a.points.map(p => p.z))
-  return grid ??= new NavGrid({ minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, cargoSolids, 0.5, 2.7, spot => !isSafe(spot.x, spot.z + 0.8) && ceilingAt(spot.x, spot.z) > 0, { solids: climbable, headroom: (spot, top) => ceilingAt(spot.x, spot.z) - top - 1.45 })
+  return grid ??= new NavGrid({ minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }, cargoSolids, 0.5, 2.7, spot => !isSafe(spot.x, spot.z + 0.8) && !inShaftBox(spot.x, spot.z, 0.5) && ceilingAt(spot.x, spot.z) > 0, { solids: climbable, headroom: (spot, top) => ceilingAt(spot.x, spot.z) - top - 1.45 })
 }
 

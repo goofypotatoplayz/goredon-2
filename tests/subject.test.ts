@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import { BEAST_IDS, BEASTS, beastOpen, runs } from '../src/lib/beasts'
 import { readHunt, readMaul, readTornOff, Victim, type Maul } from '../src/lib/btm'
 import { subjectParts, CHAIN, SHIN, THIGH, toothAt } from '../src/lib/subject'
-import { bend, BLADE, footAt, idle, lineGap, LOW, Runner, scuttleAt, wayOf, type Stick } from '../src/lib/runner'
+import { bend, BLADE, footAt, idle, lineGap, LOW, NECK_GIVES, Runner, slung, scuttleAt, wayOf, type Stick } from '../src/lib/runner'
 import { FEEL } from '../src/lib/tuning'
 
 /** Boxes, and what touching one of them says, the way the maps do it: whichever face is nearest */
@@ -128,4 +128,13 @@ describe('Subject-09 and everything else in its way', () => {
     const slope = Array.from({ length: 24 }, (_, i): Box => [-6, 6, 0, (i + 1) * 0.12, -40, -8 - i * 0.3]), stairs = Array.from({ length: 10 }, (_, i): Box => [-6, 6, 0, (i + 1) * 0.42, -40, -8 - i * 0.5])
     for (const [what, boxes] of Object.entries({ ledge: [[-6, 6, 0, 0.4, -12, -8]] as Box[], crate: [[-6, 6, 0, 0.8, -9.2, -8]] as Box[], two: [[-6, 6, 0, 0.5, -40, -8], [-6, 6, 0, 1, -40, -10]] as Box[], slope, stairs })) for (const fps of [36, 72, 120]) { const went = run(boxes, 1.6, north(), { fps }); expect({ what, fps, climbed: went.climbed, far: went.feet.z < -17, crawls: [...went.crawls] }).toEqual({ what, fps, climbed: false, far: true, crawls: [0] }) }
   })
+})
+
+describe('its head stays on', () => {
+  const K = 1.11, hangs = 0.17
+  test('on the floor it keeps itself low, and nowhere near a neck away from its own head', () => { for (const eyes of [0.4, 0.55, 0.7, 0.83]) { const at = slung((eyes - hangs) * K, 0, K); expect(at).toBeGreaterThanOrEqual(0.22 * K); expect(at).toBeLessThanOrEqual(0.67 * K) } })
+  test('however high it jumps, the rest of it goes as well', () => {
+    for (let eyes = 0.2; eyes < 14; eyes += 0.07) for (const ground of [0, -6, 3]) { const hung = (eyes - hangs) * K, at = slung(hung, ground, K); expect(Math.abs(at - hung)).toBeLessThanOrEqual(NECK_GIVES * K + 1e-9) }
+  })
+  test('and it never jerks on the way up', () => { let was = slung(0, 0, K); for (let hung = 0; hung < 5; hung += 0.01) { const at = slung(hung, 0, K); expect(Math.abs(at - was)).toBeLessThanOrEqual(0.0101); was = at } })
 })

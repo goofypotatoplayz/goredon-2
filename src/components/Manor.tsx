@@ -1,3 +1,4 @@
+import { ruin, RUINS } from '@/lib/ruin'
 import { useContext, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { AdditiveBlending, BufferAttribute, type BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial, CanvasTexture, PlaneGeometry, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3 } from 'three'
@@ -25,7 +26,7 @@ import { lightShape, YardMesh } from './YardMesh'
 
 type Triple = readonly [number, number, number]
 const v = new Vector3(), w = new Vector3(), E = Math.PI / 2
-const skins = () => { const all = new Map<string, MeshBasicMaterial>(); return { wear: (skin: YardSkin) => { let m = all.get(skin); if (!m) all.set(skin, m = new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true })); return m }, dispose: () => { for (const m of all.values()) { m.map?.dispose(); m.dispose() } } } }
+const skins = () => { const all = new Map<string, MeshBasicMaterial>(); return { wear: (skin: YardSkin) => { let m = all.get(skin); if (!m) all.set(skin, m = ruin(new MeshBasicMaterial({ map: yardSheet(skin).texture(true), vertexColors: true }), RUINS.manor)); return m }, dispose: () => { for (const m of all.values()) { m.map?.dispose(); m.dispose() } } } }
 /** Draws something off to one side, with the light it would have had where it is going to be */
 function cutAt([x, y, z]: Triple, yaw: number, draw: (pen: Cutter<YardSkin>) => void) {
   const pen = new Cutter<YardSkin>(YARD_REPEATS); draw(pen); const c = Math.cos(yaw), s = Math.sin(yaw)

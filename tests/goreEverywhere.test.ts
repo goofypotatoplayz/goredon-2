@@ -14,7 +14,7 @@ afterEach(() => { blood.clear(); blood.near.clear(); limbBlood.clear(); boundTo(
 describe('every map', () => {
   const PLACES: [string, Vector3][] = [
     ['ship', new Vector3(0, 1, 2)], ['cargo', new Vector3(0, 1, 0)], ['cargo', new Vector3(1, 5.2, -1)], ['lastcall', new Vector3(2, 1, 2)], ['colossal', new Vector3(0, 1, 0)],
-    ['challenge-easy', new Vector3(0, 1, 0)], ['challenge-hard', new Vector3(0, 1, 0)], ['challenge-impossible', new Vector3(0, 1, 0)], ['mall', new Vector3(0, 1, -4)], ['sandbox', new Vector3(0, 1, -4)],
+    ['challenge-easy', new Vector3(0, 1, 0)], ['challenge-hard', new Vector3(0, 1, 0)], ['challenge-impossible', new Vector3(0, 1, 0)], ['mall', new Vector3(0, 1, -4)], ['sandbox', new Vector3(0, 1, -4)], ['clouds', new Vector3(0.4, 1, 3)],
   ]
   for (const [map, at] of PLACES) test(`${map} at ${at.y} m has a floor to get it on, and it lands there`, () => {
     const ground = groundOf(map as Parameters<typeof groundOf>[0]); onGround(map, ground); const floor = ground.floor(at); expect(Number.isFinite(floor)).toBe(true)

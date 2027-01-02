@@ -1,3 +1,4 @@
+import { ruin, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, Points, PointsMaterial, RingGeometry, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, type Texture } from 'three'
@@ -33,7 +34,7 @@ const overlay = (map: Texture, more: ConstructorParameters<typeof MeshBasicMater
 function build() {
   const root = new Group(), pen = new SandPen(), add = (name: string, shape: BufferGeometry, material: MeshBasicMaterial, order = 0) => { const mesh = new Mesh(shape, material); mesh.name = name; mesh.raycast = nothing; mesh.matrixAutoUpdate = false; mesh.renderOrder = order; root.add(mesh); return mesh }
   for (const draw of playYard.drawings) draw(pen as unknown as Pen)
-  for (const { skin, shape } of pen.build()) if (skin === 'glow') { shape.deleteAttribute('normal'); add(skin, shape, new MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })) } else add(skin, lit(shape, GAIN[skin] ?? 1, skin === 'deck'), new MeshBasicMaterial({ map: sheetOf(skin), vertexColors: true }))
+  for (const { skin, shape } of pen.build()) if (skin === 'glow') { shape.deleteAttribute('normal'); add(skin, shape, new MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })) } else add(skin, lit(shape, GAIN[skin] ?? 1, skin === 'deck'), ruin(new MeshBasicMaterial({ map: sheetOf(skin), vertexColors: true }), RUINS.sandbox))
   // Under anything that is stood on the floor
   const blobs = new Cutter<'blob'>({}); for (const s of playYard.solids) if (s.bottom < 0.1 && s.top > 0.16 && s.hx < 8 && s.hz < 8) { const w = s.hx * 2 + 0.75, d = s.hz * 2 + 0.75; blobs.stand(s.x, 0.008, s.z, s.yaw ?? 0).sheet('blob', [-w / 2, 0, d / 2], [w, 0, 0], [0, 0, -d], '#000000', [0.08, 0.92, 0.08, 0.92]) } const under = blobs.build()[0].shape; under.deleteAttribute('normal'); add('shade', under, overlay(softBlob(), { opacity: 0.72 }), 1)
   // The line. Up the wall at either end as well, in case anybody was wondering.

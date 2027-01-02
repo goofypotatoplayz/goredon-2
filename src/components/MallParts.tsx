@@ -42,7 +42,7 @@ export function Building({ place }: { place: Place }) {
       const room = place === 'park' ? roomOf(shape) : undefined, key = `${room ?? ''} ${face.skin}`, pile = piles.get(key)
       shape.setAttribute('color', new BufferAttribute(tint, 3)); if (pile) pile.shapes.push(shape); else piles.set(key, { skin: face.skin, room, shapes: [shape] })
     }
-    for (const { skin, room, shapes } of piles.values()) { if (!skins.has(skin)) skins.set(skin, surface(skin, 'wall', place, { lightMap: light, vertexColors: true, ...(flash && { flash }) })); const mesh = new Mesh(mergeGeometries(shapes), skins.get(skin)); if (room && room !== 'roofs') mesh.userData.rooms = [room]; shapes.forEach(s => s.dispose()); mesh.raycast = nothing; mesh.renderOrder = skin === 'glass' ? 6 : 0; mesh.name = skin; group.add(mesh) }
+    for (const { skin, room, shapes } of piles.values()) { if (!skins.has(skin)) skins.set(skin, surface(skin, 'wall', place, { old: skin !== 'glass', lightMap: light, vertexColors: true, ...(flash && { flash }) })); const mesh = new Mesh(mergeGeometries(shapes), skins.get(skin)); if (room && room !== 'roofs') mesh.userData.rooms = [room]; shapes.forEach(s => s.dispose()); mesh.raycast = nothing; mesh.renderOrder = skin === 'glass' ? 6 : 0; mesh.name = skin; group.add(mesh) }
     return group
   }, [place])
   useEffect(() => () => scrap(root), [root])
@@ -151,7 +151,7 @@ export function Underfoot({ place }: { place: Place }) {
 
 /** Things put together out of the same surfaces as the building, lit by whatever the light was where they stand */
 export function Built({ from, place }: { from: () => { skin: Surface; shape: BufferGeometry }[]; place: Place }) {
-  const root = useMemo(() => { const group = new Group(); for (const { skin, shape } of from()) { const mesh = new Mesh(shape, surface(skin, 'kept', place, { vertexColors: true, ...(skin === 'glass' && { opacity: 0.6 }) })); mesh.raycast = nothing; if (skin === 'glass') mesh.renderOrder = 5; group.add(mesh) } return group }, [from, place])
+  const root = useMemo(() => { const group = new Group(); for (const { skin, shape } of from()) { const mesh = new Mesh(shape, surface(skin, 'kept', place, { old: skin !== 'glass', vertexColors: true, ...(skin === 'glass' && { opacity: 0.6 }) })); mesh.raycast = nothing; if (skin === 'glass') mesh.renderOrder = 5; group.add(mesh) } return group }, [from, place])
   useEffect(() => () => scrap(root), [root])
   return <primitive object={root} />
 }
@@ -175,7 +175,7 @@ function cutUp(shape: BufferGeometry, across = 26): BufferGeometry[] {
 export function Traced({ from, place, at }: { from: () => { skin: Surface; shape: BufferGeometry; rooms?: readonly string[] }[]; place: Place; at: [number, number, number] }) {
   const { root, whole } = useMemo(() => {
     const group = new Group(), skins = new Map<Surface, ReturnType<typeof surface>>(), whole: BufferGeometry[] = []
-    for (const { skin, shape, rooms } of from()) { if (!skins.has(skin)) skins.set(skin, surface(skin, 'traced', place, { vertexColors: true, ...((skin === 'canvas' || skin === 'thatch') && { side: DoubleSide }) })); shape.setAttribute('aLight', new BufferAttribute(new Uint8Array(shape.getAttribute('position').count * 3).fill(24), 3, true)); whole.push(shape); for (const piece of place === 'park' ? cutUp(shape) : [shape]) { const mesh = new Mesh(piece, skins.get(skin)); if (rooms) mesh.userData.rooms = rooms; mesh.raycast = nothing; mesh.name = skin; if (skin === 'glass') mesh.renderOrder = 6; group.add(mesh) } }
+    for (const { skin, shape, rooms } of from()) { if (!skins.has(skin)) skins.set(skin, surface(skin, 'traced', place, { old: skin !== 'glass', vertexColors: true, ...((skin === 'canvas' || skin === 'thatch') && { side: DoubleSide }) })); shape.setAttribute('aLight', new BufferAttribute(new Uint8Array(shape.getAttribute('position').count * 3).fill(24), 3, true)); whole.push(shape); for (const piece of place === 'park' ? cutUp(shape) : [shape]) { const mesh = new Mesh(piece, skins.get(skin)); if (rooms) mesh.userData.rooms = rooms; mesh.raycast = nothing; mesh.name = skin; if (skin === 'glass') mesh.renderOrder = 6; group.add(mesh) } }
     group.name = 'ironwork'
     return { root: group, whole }
   }, [from, place])

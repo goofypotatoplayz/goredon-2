@@ -53,13 +53,13 @@ const organShapes = () => shared ??= buildOrgans()
 
 const meaty = (shader: WebGLProgramParametersWithUniforms) => fleshy(shader), meatKey = () => 'meaty'
 const bone = <meshStandardMaterial color={either('#e6d9bd', '#d3e1ee')} roughness={0.36} metalness={0.02} />
-const wet = (color: string, emissive = either('#1c0302', '#04124a')) => <meshPhysicalMaterial onBeforeCompile={meaty} customProgramCacheKey={meatKey} color={color} roughness={0.2} clearcoat={1} clearcoatRoughness={0.08} emissive={emissive} emissiveIntensity={0.22} />
+const wet = (color: string, emissive = either('#1c0302', '#04124a')) => <meshStandardMaterial onBeforeCompile={meaty} customProgramCacheKey={meatKey} color={color} roughness={0.13} emissive={emissive} emissiveIntensity={0.22} />
 
 /** An eyeball with the nerve still on it, looking along +Z */
 export function Eyeball({ radius = 0.036, nerve = true }: { radius?: number; nerve?: boolean }) {
   const cord = useMemo(() => new TubeGeometry(new CatmullRomCurve3([[0, 0, -0.9], [0.15, 0.25, -1.7], [-0.2, 0.1, -2.5], [0.1, 0.4, -3.2]].map(([x, y, z]) => new Vector3(x, y, z))), 18, 0.16, 7), [])
   return <group scale={radius}>
-    <mesh raycast={ignoreRaycast} castShadow><sphereGeometry args={[1, 22, 16]} /><meshPhysicalMaterial color={either('#f4ece2', '#eef4ff')} roughness={0.12} clearcoat={1} /></mesh>
+    <mesh raycast={ignoreRaycast} castShadow><sphereGeometry args={[1, 22, 16]} /><meshStandardMaterial color={either('#f4ece2', '#eef4ff')} roughness={0.07} /></mesh>
     <mesh position={[0, 0, 0.93]} raycast={ignoreRaycast}><circleGeometry args={[0.36, 20]} /><meshStandardMaterial color="#090909" roughness={0.08} /></mesh>
     {[0.4, 1.7, 2.9, 4.1, 5.3].map(angle => <mesh key={angle} rotation={[0, 0, angle]} raycast={ignoreRaycast}><torusGeometry args={[1.005, 0.018, 4, 12, 1.1]} /><meshStandardMaterial color={gore('#2c5bd0')} roughness={0.3} /></mesh>)}
     {nerve && <mesh geometry={cord} raycast={ignoreRaycast}>{wet(gore('#2a5fc4'))}</mesh>}
@@ -110,7 +110,7 @@ export function Organs() {
     for (const chunk of blood.chunks) put(chunk, false)
     nodes.current.forEach((node, i) => { if (!node) return; node.count = counts[i]; node.visible = counts[i] > 0; if (!counts[i]) return; upTo(node.instanceMatrix, counts[i]); if (node.instanceColor) upTo(node.instanceColor, counts[i]) })
   })
-  return <group name="organs">{made.map(({ kind, shape, material }, i) => <instancedMesh key={kind} ref={node => { nodes.current[i] = node }} name={kind} args={[shape, material, most]} frustumCulled={false} raycast={ignoreRaycast} castShadow visible={false} />)}</group>
+  return <group name="organs">{made.map(({ kind, shape, material }, i) => <instancedMesh key={kind} ref={node => { nodes.current[i] = node }} name={kind} args={[shape, material, most]} frustumCulled={false} raycast={ignoreRaycast} visible={false} />)}</group>
 }
 
 /** Pulled open below the ribs, with what is still packed in there bulging out of it. Faces +Z. */

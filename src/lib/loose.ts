@@ -29,6 +29,8 @@ export const SORTS: Record<ThingKind, Sort> = {
   arm: { rest: 0.07, long: Z, grab: 0.36, bounce: 0.2, out: 0.3, knock: 'meat', heavy: 0.8 }, saw: { rest: 0.09, long: Z, grab: 0.4, bounce: 0.2, out: 0.3, knock: 'metal', heavy: 1.2 }, claw: { rest: 0.09, long: Z, grab: 0.4, bounce: 0.22, out: 0.3, knock: 'metal', heavy: 1.2 },
   shotgun: { rest: 0.08, long: Z, grab: 0.4, bounce: 0.2, out: 0.3, knock: 'metal', heavy: 1.2 }, hook: { rest: 0.08, long: Z, grab: 0.4, bounce: 0.24, out: 0.3, knock: 'metal', heavy: 1.2 }, glove: { rest: 0.08, long: Z, grab: 0.4, bounce: 0.18, out: 0.3, knock: 'meat', heavy: 0.8 },
   longarm: { rest: 0.07, long: Z, grab: 0.55, bounce: 0.18, out: 0.5, knock: 'meat', heavy: 1.1 }, longleg: { rest: 0.08, long: Z, grab: 0.55, bounce: 0.18, out: 0.5, knock: 'meat', heavy: 1.3 },
+  /** More sail than arm. It comes down like a kite that has given up. */
+  wing: { rest: 0.06, long: Z, grab: 0.5, bounce: 0.1, out: 0.3, knock: 'wood', heavy: 0.6 },
   body: { rest: 0.2, grab: 0.34, bounce: 0, out: 0.24, knock: 'meat', heavy: 3 }, gordon: { rest: 0.2, grab: 0.34, bounce: 0, out: 0.24, knock: 'meat', heavy: 3 },
 }
 export const explodes = (kind: ThingKind) => kind === 'shell' || kind === 'boomer'

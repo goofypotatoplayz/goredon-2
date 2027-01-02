@@ -1,3 +1,4 @@
+import { ruined, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useTexture, Billboard } from '@react-three/drei'
@@ -239,10 +240,10 @@ export function ParkourChallenges({
       {/* The shaft: only its inside is ever seen */}
       <mesh position={[0, course.summitHeight / 2, 0]} receiveShadow>
         <cylinderGeometry args={[8.5, 8.5, course.summitHeight + 8, 24, 1, true]} />
-        <meshStandardMaterial map={wall} color="#e8dcc2" roughness={0.82} metalness={0.25} side={BackSide} />
+        <meshStandardMaterial ref={ruined(RUINS.lifts)} map={wall} color="#fff3da" roughness={0.82} metalness={0.25} side={BackSide} />
       </mesh>
       {/* The machine room floor, with the wheel the cables ran over */}
-      <mesh position={[0, course.summitHeight + 4, 0]} rotation={[Math.PI / 2, 0, 0]}><circleGeometry args={[8.5, 24]} /><meshStandardMaterial map={platformTexture} color="#4d4636" roughness={0.9} metalness={0.3} /></mesh>
+      <mesh position={[0, course.summitHeight + 4, 0]} rotation={[Math.PI / 2, 0, 0]}><circleGeometry args={[8.5, 24]} /><meshStandardMaterial ref={ruined(RUINS.lifts)} map={platformTexture} color="#4d4636" roughness={0.9} metalness={0.3} /></mesh>
       <group position={[-3.4, course.summitHeight + 3.5, -5.2]} rotation={[0, 0.55, 0]}>
         <mesh><torusGeometry args={[0.95, 0.11, 8, 28]} /><meshStandardMaterial color="#2a251c" roughness={0.6} metalness={0.6} /></mesh>
         {[0, 1.05, 2.1].map(turn => <mesh key={turn} rotation={[0, 0, turn]}><boxGeometry args={[1.8, 0.1, 0.06]} /><meshStandardMaterial color="#4a3b26" roughness={0.8} metalness={0.4} /></mesh>)}

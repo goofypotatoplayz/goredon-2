@@ -1,4 +1,5 @@
 import { cargoContact } from './cargoLayout'
+import { cloudContact } from './clouds'
 import { inBtm } from './ground'
 import { mallContact } from './mall'
 import { MathUtils, Vector3 } from 'three'
@@ -31,7 +32,7 @@ export const fovAt = (x: number) => Math.round(MathUtils.clamp(FOV.min + (x - TR
 
 /** Shortens an offset from the player's head so the camera on the end of it stays out of walls and furniture. */
 export function cameraRoom(map: string) {
-  const touching = map === 'ship' ? handContact : map === 'cargo' ? cargoContact : inBtm(map) ? mallContact : (point: Vector3) => challengeContact(point, map.replace('challenge-', '') as ChallengeDifficulty)
+  const touching = map === 'ship' ? handContact : map === 'cargo' ? cargoContact : inBtm(map) ? mallContact : map === 'clouds' ? cloudContact : (point: Vector3) => challengeContact(point, map.replace('challenge-', '') as ChallengeDifficulty)
   const probe = new Vector3()
   return (head: Vector3, offset: Vector3) => {
     const steps = Math.ceil(offset.length() / 0.08)

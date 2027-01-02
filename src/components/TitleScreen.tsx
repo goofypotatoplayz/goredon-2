@@ -13,7 +13,7 @@ export function TitleScreen({ playerName, nameDraft, nameMissing, nameInput, onN
   micWanted: boolean
   onMic: () => void
   vr: boolean
-  onEnter: (where: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall') => void
+  onEnter: (where: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall' | 'clouds') => void
 }) {
   return <div className="pointer-events-auto w-full max-w-[33rem]">
     <h1 className="title-rise sprayed font-stencil whitespace-nowrap w-max text-[clamp(3.4rem,16.5vw,7.75rem)] [@media(max-height:820px)]:text-[clamp(3.4rem,16.5vw,5.25rem)] leading-[0.8] text-[#d9d0b8]">GORE-DON</h1>
@@ -43,6 +43,7 @@ export function TitleScreen({ playerName, nameDraft, nameMissing, nameInput, onN
         <Slip enter="sandbox" onClick={() => onEnter('sandbox')} title="Sandbox" tone="bg-[#34553f] text-[#f1e6cf] hover:bg-[#40684d]">No clock. Be any monster, build a mess, climb in the cannon.</Slip>
         <Slip enter="colossal" onClick={() => onEnter('colossal')} title="Colossal" tone="bg-[#1f5f9c] text-[#f1f4f6] hover:bg-[#2970b4] sm:col-span-2">A bedroom in 1986, full of bricks. Build at your proper size, drawbridges and all, or press the button and live in it at a tenth of that. The giants can be climbed. They can also eat you. So can the hoover.</Slip>
         <Slip enter="lastcall" onClick={() => onEnter('lastcall')} title="Last Call" tone="bg-[#17110f] text-[#e9dcc3] hover:bg-[#2a1c17] sm:col-span-2">Dinner for up to twenty, in the dark, round one table. Three cups come out each round and one of them is poisoned. If the Waiter points at you, drink. If you would rather not, he has another way. Last one sat up wins.</Slip>
+        <Slip enter="clouds" onClick={() => onEnter('clouds')} title="Clouds" tone="bg-[#7f8a8d] text-[#16191a] hover:bg-[#8f9a9c] sm:col-span-2">What is at the bottom of the hole in the cargo dock. Pull your arms off, put wings on, and see who has locked what in a chest. If the sky goes dark, something in it has five stones stuck in its back.</Slip>
       </div>
     </div>
 
@@ -50,7 +51,7 @@ export function TitleScreen({ playerName, nameDraft, nameMissing, nameInput, onN
   </div>
 }
 
-function Slip({ enter, title, tone, onClick, children }: { enter: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall'; title: string; tone: string; onClick: () => void; children: ReactNode }) {
+function Slip({ enter, title, tone, onClick, children }: { enter: 'ship' | 'cargo' | 'mall' | 'sandbox' | 'colossal' | 'lastcall' | 'clouds'; title: string; tone: string; onClick: () => void; children: ReactNode }) {
   return <button type="button" data-enter={enter} onClick={onClick} className={`slip relative px-4 pb-3 pt-3 [@media(max-height:820px)]:py-2 text-left transition-[background-color,transform] duration-150 hover:-translate-y-0.5 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#26418f] ${tone}`}>
     <span className="block font-stencil text-2xl leading-none">{title}</span>
     <span className="mt-1.5 block text-[0.95rem] leading-snug">{children}</span>

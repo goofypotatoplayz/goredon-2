@@ -47,16 +47,15 @@ export function wetMeat(shader: WebGLProgramParametersWithUniforms, { grain = 1,
       vec3 meatShot = texture2D(meatPicture, vMeat.zy * vec2(5.4, 3.6)).rgb * meatSide.x + texture2D(meatPicture, vMeat.xz * vec2(5.4, 3.6)).rgb * meatSide.y + texture2D(meatPicture, vMeat.xy * vec2(5.4, 3.6)).rgb * meatSide.z;
       float meatRidge = dot(meatShot, vec3(0.5, 0.35, 0.15));
       diffuseColor.rgb *= meatShot * 1.2 + vec3(0.02, 0.0, 0.0);` : ''}
-      float meatFibre = meatNoise(vec3(vMeat.x * 520.0, vMeat.y * 70.0, vMeat.z * 520.0)), meatLump = meatNoise(vMeat * 95.0 + 3.0), meatFat = meatNoise(vMeat * 44.0 + 17.0);
-      float meatVein = 1.0 - smoothstep(0.015, 0.05, abs(meatNoise(vMeat * 62.0 + 41.0) - 0.5));
-      // Nothing finer than what is one dot across: from over there it is just red
-      float meatNear = 1.0 - smoothstep(0.0012, 0.006, length(fwidth(vMeat)));
+      // Nothing finer than what is one dot across: from over there it is just red, and there is no sense in working out the rest of it
+      float meatNear = 1.0 - smoothstep(0.0012, 0.006, length(fwidth(vMeat))), meatFibre = 0.5, meatVein = 0.0, meatLump = meatNoise(vMeat * 95.0 + 3.0), meatFat = meatNoise(vMeat * 44.0 + 17.0);
+      if (meatNear > 0.01) { meatFibre = meatNoise(vec3(vMeat.x * 520.0, vMeat.y * 70.0, vMeat.z * 520.0)); meatVein = (1.0 - smoothstep(0.015, 0.05, abs(meatNoise(vMeat * 62.0 + 41.0) - 0.5))) * min(1.0, meatNear * 3.0); }
       meatFibre = mix(0.5, meatFibre, meatNear); meatLump = mix(0.5, meatLump, 0.35 + 0.65 * meatNear);
       diffuseColor.rgb *= mix(1.0, 0.62 + 0.76 * meatFibre, ${(grain * 0.8).toFixed(2)}) * (0.7 + 0.55 * meatLump);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${tint.vein}), meatVein * ${(veins * 0.55).toFixed(2)});
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${tint.fat}), smoothstep(0.66, 0.9, meatFat) * (0.4 + 0.6 * meatFibre) * ${(fat * 0.6).toFixed(2)});`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * (0.6 + 0.9 * meatLump), 0.04, 1.0);')
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(normal + (meatLean(vMeat * vec3(230.0, 80.0, 230.0)) * ${(0.3 + grain * 0.5).toFixed(2)} * meatNear + meatLean(vMeat * 78.0 + 9.0) * 0.55) * ${bump.toFixed(2)});`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(normal + ((meatNear > 0.01 ? meatLean(vMeat * vec3(230.0, 80.0, 230.0)) * meatNear : vec3(0.0)) * ${(0.3 + grain * 0.5).toFixed(2)} + meatLean(vMeat * 78.0 + 9.0) * 0.55) * ${bump.toFixed(2)});`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat meatEdge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(${tint.edge}) * meatEdge * 0.22;`)
 }
 

@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import type { Beast } from './beasts'
+import { grow } from './beastGrowths'
 import { GRABS, gantryParts } from './gantry'
 import { gunnerParts, STUBBY } from './gunner'
 import { enforcerParts } from './enforcer'
@@ -88,7 +89,7 @@ export function fetchBeast(id: Beast): Promise<void> {
     const parts = readShapes(await r.arrayBuffer())
     // It can do without. It is only slower.
     if (far?.ok) try { readFar(await far.arrayBuffer(), parts) } catch { /* Drawn whole from everywhere */ }
-    made.set(id, parts)
+    made.set(id, grow(id, parts))
   }).catch(e => { coming.delete(id); throw e }))
   return on
 }

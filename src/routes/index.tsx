@@ -52,7 +52,7 @@ import { CursePicker, CurseTorch, GoldenAuras, useClimb } from '@/components/Cur
 import { climb as shaft, CURSE_IDS, CURSES, gripOf, payFor, timesFor, timesText } from '@/lib/curses'
 import { playMusic, setMusicMuted, stopMusic } from '@/lib/gameMusic'
 import { getAudio, tape } from '@/lib/audioOutput'
-import { playBrickLandSound, playBurnSound, playClampSound, playGiantStepSound, playGrabSound, playLandSound, playLeapSound, playPistonStepSound, playPressSound, playResizeSound, playScrapeSound, playTalonSound, type Ground } from '@/lib/gameSounds'
+import { playCanvasSound, playFallSound, playPuffSound, playBrickLandSound, playBurnSound, playClampSound, playGiantStepSound, playGrabSound, playLandSound, playLeapSound, playPistonStepSound, playPressSound, playResizeSound, playScrapeSound, playTalonSound, type Ground } from '@/lib/gameSounds'
 import { blink, calmCamera, feelCamera, jolt, land, recoilPitch, type Motion } from '@/lib/cameraFeel'
 import { buzz, connectHaptics, handOf } from '@/lib/haptics'
 import { blood } from '@/lib/blood'
@@ -77,6 +77,8 @@ import { underneath } from '@/lib/grinding'
 import { fine, LITTLE, shrink, SMALL } from '@/lib/shrinkWatch'
 import { ShrinkWatch, ShrinkWatchWorks } from '@/components/ShrinkWatch'
 import { TitleScreen } from '@/components/TitleScreen'
+import { CloudsMap } from '@/components/CloudsMap'
+import { CloudsPlay } from '@/components/CloudsPlay'
 import { KeysNote } from '@/components/KeysNote'
 import { TuningPanel } from '@/components/TuningPanel'
 import { ComfortControls } from '@/components/ComfortControls'
@@ -162,7 +164,11 @@ import { inPark, parkZone, rideSlide } from '@/lib/park'
 import { HARDEST, JUMP, pushOff } from '@/lib/push'
 import { AFLOAT, splash, swim, waterAt } from '@/lib/water'
 import { inSilo, siloZone } from '@/lib/silo'
-import { areaAt, cargoContact, cargoFloor, collideCargo, inFront, LOCKERS, SPAWN } from '@/lib/cargoLayout'
+import { areaAt, cargoContact, cargoFloor, collideCargo, inFront, LOCKERS, overShaft, SHAFT, SPAWN } from '@/lib/cargoLayout'
+import { CEILING, CLOUD_SPAWNS, cloudContact, cloudFloor, collideClouds, FALLS, lifts } from '@/lib/clouds'
+import { feather, Glider, holdOf, type Hold } from '@/lib/cloudWings'
+import { storm } from '@/lib/skyDragon'
+import { cloudGoing } from '@/lib/cloudPlay'
 import { cargoHud, cargoRun } from '@/lib/cargoRun'
 import { carts } from '@/lib/carts'
 import { CartPrompt, Carts } from '@/components/Carts'
@@ -365,7 +371,7 @@ function GameExperience() {
           muted={muted}
           onDefeat={rewardDefeat}
           onKill={(dna, name) => void earn(dna, `off ${name.replace('The ', 'the ')}`)}
-          onEarn={(dna, why) => void earn(dna, why)}
+          onEarn={(dna, why, quiet) => void earn(dna, why, quiet)}
           playerColor={playerColor}
           speaking={speaking}
           equipped={equipped}
@@ -409,7 +415,7 @@ function GameExperience() {
 
       {active && <header className="pointer-events-none absolute left-5 top-4 z-20 leading-none sm:left-8 lg:left-10" style={{ visibility: scared ? 'hidden' : undefined }}>
         <p className="sprayed font-stencil text-4xl text-[#d9d0b8] [filter:drop-shadow(0_1px_2px_#0e100f)]">GORE-DON</p>
-        <p className="mt-1.5 text-base text-[#d9d0b8] [text-shadow:0_1px_3px_#0e100f]">{destination === 'cargo' ? 'Cargo hold, CS-07' : inSandbox ? 'The sandbox' : destination === 'colossal' ? 'A bedroom, 1986' : destination === 'lastcall' ? 'Last Call. Do not get up' : destination === 'mall' ? inHunt ? mall.venue === 'silo' ? 'The missile silo' : mall.venue === 'warzone' ? 'The war zone' : mall.venue === 'laboratory' ? 'The laboratory' : mall.venue === 'stripmall' ? 'The midnight strip mall' : mall.venue === 'wildwest' ? 'Small Mercy, pop. falling' : mall.venue === 'manor' ? "Abaddon's Evil Manor Castle" : mall.venue === 'arcade' ? 'The Last Quarter' : mall.venue === 'liner' ? 'The sunken liner' : mall.venue === 'park' ? 'The abandoned waterpark' : 'The abandoned mall' : 'Be the Monster, waiting room' : inChallenge ? 'The lift shaft' : 'Crew deck'}</p>
+        <p className="mt-1.5 text-base text-[#d9d0b8] [text-shadow:0_1px_3px_#0e100f]">{destination === 'cargo' ? 'Cargo hold, CS-07' : inSandbox ? 'The sandbox' : destination === 'colossal' ? 'A bedroom, 1986' : destination === 'lastcall' ? 'Last Call. Do not get up' : destination === 'clouds' ? 'The Clouds. Under the dock' : destination === 'mall' ? inHunt ? mall.venue === 'silo' ? 'The missile silo' : mall.venue === 'warzone' ? 'The war zone' : mall.venue === 'laboratory' ? 'The laboratory' : mall.venue === 'stripmall' ? 'The midnight strip mall' : mall.venue === 'wildwest' ? 'Small Mercy, pop. falling' : mall.venue === 'manor' ? "Abaddon's Evil Manor Castle" : mall.venue === 'arcade' ? 'The Last Quarter' : mall.venue === 'liner' ? 'The sunken liner' : mall.venue === 'park' ? 'The abandoned waterpark' : 'The abandoned mall' : 'Be the Monster, waiting room' : inChallenge ? 'The lift shaft' : 'Crew deck'}</p>
       </header>}
 
       {active && map === 'cargo' && <CargoHud dna={profile ? coins : null} />}
@@ -424,7 +430,7 @@ function GameExperience() {
         ? <section className="relative z-20 flex min-h-dvh items-center px-5 pb-24 pt-20 sm:px-8 lg:px-[6vw]">
           <TitleScreen playerName={playerName} nameDraft={nameDraft} nameMissing={nameMissing} nameInput={nameInput} onNameChange={typeName} onNameSave={saveTypedName} micWanted={micWanted} onMic={() => chooseMicForLaunch(!micWanted)} vr={vrAvailable} onEnter={where => void enterArena(where)} />
         </section>
-        : <aside className="pointer-events-none absolute bottom-20 right-5 z-20 hidden justify-end sm:right-8 sm:flex lg:right-10" style={{ visibility: atBoard || scared ? 'hidden' : undefined }}><KeysNote level={destination === 'cargo' ? 'cargo' : inSandbox ? mall.form ? 'monster' : 'sandbox' : destination === 'colossal' ? 'colossal' : destination === 'lastcall' ? 'lastcall' : destination === 'mall' ? mall.role === 'monster' ? 'monster' : 'mall' : inChallenge ? 'challenge' : 'ship'} gear={gear} hat={equipped} /></aside>}
+        : <aside className="pointer-events-none absolute bottom-20 right-5 z-20 hidden justify-end sm:right-8 sm:flex lg:right-10" style={{ visibility: atBoard || scared ? 'hidden' : undefined }}><KeysNote level={destination === 'cargo' ? 'cargo' : inSandbox ? mall.form ? 'monster' : 'sandbox' : destination === 'colossal' ? 'colossal' : destination === 'lastcall' ? 'lastcall' : destination === 'clouds' ? 'clouds' : destination === 'mall' ? mall.role === 'monster' ? 'monster' : 'mall' : inChallenge ? 'challenge' : 'ship'} gear={gear} hat={equipped} /></aside>}
 
       <div className="absolute right-5 top-5 z-30 sm:right-8 lg:right-10">
         <div className="flex items-center justify-end gap-2">
@@ -624,7 +630,7 @@ function GameExperience() {
               })}
             </div>
           )}
-          {watchTab === 'maps' && <MapSlots onOpenChallenges={() => setChallengesOpen(true)} onCargo={() => { setWatchOpen(false); goToMap('cargo') }} onMonster={() => { setWatchOpen(false); goToMap('mall') }} onSandbox={() => { setWatchOpen(false); goToMap('sandbox') }} onColossal={() => { setWatchOpen(false); goToMap('colossal') }} onLastCall={() => { setWatchOpen(false); goToMap('lastcall') }} />}
+          {watchTab === 'maps' && <MapSlots onOpenChallenges={() => setChallengesOpen(true)} onCargo={() => { setWatchOpen(false); goToMap('cargo') }} onMonster={() => { setWatchOpen(false); goToMap('mall') }} onSandbox={() => { setWatchOpen(false); goToMap('sandbox') }} onColossal={() => { setWatchOpen(false); goToMap('colossal') }} onLastCall={() => { setWatchOpen(false); goToMap('lastcall') }} onClouds={() => { setWatchOpen(false); goToMap('clouds') }} />}
           </>}
           {destination !== 'ship' && (
             <button
@@ -672,7 +678,7 @@ function GameExperience() {
             {profileQuery.isError && <div className="mt-3 text-xs text-[var(--warn)]">{profileQuery.error instanceof Error ? profileQuery.error.message : 'Your save would not open.'} <button type="button" onClick={() => void profileQuery.refetch()} className="underline">Try again</button></div>}
             <button type="button" onClick={() => setWatchTab('shop')} className="key mt-4 w-full text-sm">Spend it</button>
           </div>}
-          <p className="mt-4 text-sm text-[var(--text)]/50"><a href="https://sketchfab.com/3d-models/goose-c0cf164370124d81b2737e864bf38205" target="_blank" rel="noreferrer" className="underline">&quot;Goose&quot; model</a> by nodoxi, CC BY 4.0, rigged for GORE-DON as Puppy. <a href="https://sketchfab.com/3d-models/propeller-cap-39bf95ca02654177bcb82d2c63e27f7e" target="_blank" rel="noreferrer" className="underline">&quot;propeller cap&quot; model</a> by noitamina_, CC BY 4.0, recoloured for GORE-DON. <a href="https://sketchfab.com/3d-models/robot-f71780758a79469d9988793e3a4a0f74" target="_blank" rel="noreferrer" className="underline">&quot;robot&quot; model</a> by ONEPUT, CC BY 4.0, rigged and darkened for GORE-DON. <a href="https://sketchfab.com/3d-models/mannequin-female-5e9898a1ac2048d89fbcdfdb55f8c6b0" target="_blank" rel="noreferrer" className="underline">&quot;Mannequin Female&quot; model</a> by SketchPunk, CC BY 4.0, weathered and animated for GORE-DON. <a href="https://sketchfab.com/3d-models/creature-rigged-7e2e11ee98e340349c9f726dd34f7ffe" target="_blank" rel="noreferrer" className="underline">&quot;creature ( rigged)&quot; model</a> by aziz, CC BY 4.0, re-rigged for GORE-DON as the Mimic. <a href="https://sketchfab.com/3d-models/jackson-guitar-low-poly-3d-model-96bb25a14f8b41bdaf40dbd588e6dbc2" target="_blank" rel="noreferrer" className="underline">&quot;Jackson Guitar (Low poly 3D model)&quot;</a> by 1MEDOVICK1, CC BY 4.0, slimmed down for GORE-DON as the bass. Lettering: Saira by Omnibus-Type, Covered By Your Grace by Kimberly Geswein and VT323 by Peter Hull, all SIL Open Font License.</p>
+          <p className="mt-4 text-sm text-[var(--text)]/50"><a href="https://sketchfab.com/3d-models/sea-dragon-367b0f964b0f47239d1f0ec49ef4821f" target="_blank" rel="noreferrer" className="underline">&quot;Sea Dragon&quot; model</a> by C.J..Goldman, CC BY 4.0, given a tail and laid flat for GORE-DON. <a href="https://sketchfab.com/3d-models/goose-c0cf164370124d81b2737e864bf38205" target="_blank" rel="noreferrer" className="underline">&quot;Goose&quot; model</a> by nodoxi, CC BY 4.0, rigged for GORE-DON as Puppy. <a href="https://sketchfab.com/3d-models/propeller-cap-39bf95ca02654177bcb82d2c63e27f7e" target="_blank" rel="noreferrer" className="underline">&quot;propeller cap&quot; model</a> by noitamina_, CC BY 4.0, recoloured for GORE-DON. <a href="https://sketchfab.com/3d-models/robot-f71780758a79469d9988793e3a4a0f74" target="_blank" rel="noreferrer" className="underline">&quot;robot&quot; model</a> by ONEPUT, CC BY 4.0, rigged and darkened for GORE-DON. <a href="https://sketchfab.com/3d-models/mannequin-female-5e9898a1ac2048d89fbcdfdb55f8c6b0" target="_blank" rel="noreferrer" className="underline">&quot;Mannequin Female&quot; model</a> by SketchPunk, CC BY 4.0, weathered and animated for GORE-DON. <a href="https://sketchfab.com/3d-models/creature-rigged-7e2e11ee98e340349c9f726dd34f7ffe" target="_blank" rel="noreferrer" className="underline">&quot;creature ( rigged)&quot; model</a> by aziz, CC BY 4.0, re-rigged for GORE-DON as the Mimic. <a href="https://sketchfab.com/3d-models/jackson-guitar-low-poly-3d-model-96bb25a14f8b41bdaf40dbd588e6dbc2" target="_blank" rel="noreferrer" className="underline">&quot;Jackson Guitar (Low poly 3D model)&quot;</a> by 1MEDOVICK1, CC BY 4.0, slimmed down for GORE-DON as the bass. Lettering: Saira by Omnibus-Type, Covered By Your Grace by Kimberly Geswein and VT323 by Peter Hull, all SIL Open Font License.</p>
         </div>}
       </div>
       <ChallengeModal
@@ -825,7 +831,7 @@ type GameCanvasProps = {
   onAtBoard: (near: boolean) => void
   onScare: (scared: boolean) => void
   /** DNA won in BTM */
-  onEarn: (dna: number, why: string) => void
+  onEarn: (dna: number, why: string, /** It is up on a counter already, and nobody wants telling twice */ quiet?: boolean) => void
   /** What level they are, and which Monster they turn into */
   rank: Rank
   beast: Beast
@@ -846,7 +852,8 @@ function GameCanvas({ onRendererReady, ...arenaProps }: GameCanvasProps) {
       dpr={[1, 1.35]}
       camera={{ position: cameraPosition, fov: 62, near: 0.1, far: 160 }}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => {
+      onCreated={({ gl, scene }) => {
+        if (import.meta.env.DEV) Object.assign(window, { __scene: scene, __renderer: gl })
         gl.setClearColor('#0e100f')
         gl.xr.enabled = true
         gl.xr.setFramebufferScaleFactor(0.85)
@@ -905,9 +912,9 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
   /** What they really have on, and what everybody sees, which is that with whatever the mirror on the bus is lending them */
   const real = useMemo(() => ({ hat: ownHat, clothes: ownClothes, plushie: ownPlushie, gear: ownGear }), [ownHat, ownClothes, ownPlushie, ownGear]), lent = useSyncExternalStore(tryOn.subscribe, () => tryOn.get().what, () => null)
   const { hat: equipped, clothes, plushie: plushieEquipped, gear } = useMemo(() => dressed(real, lent), [real, lent])
-  const isChallenge = map.startsWith('challenge-'), isCargo = map === 'cargo', isMall = inBtm(map), isSandbox = map === 'sandbox', isColossal = map === 'colossal', isLastCall = map === 'lastcall', isShip = map === 'ship'
+  const isChallenge = map.startsWith('challenge-'), isCargo = map === 'cargo', isMall = inBtm(map), isSandbox = map === 'sandbox', isColossal = map === 'colossal', isLastCall = map === 'lastcall', isClouds = map === 'clouds', isShip = map === 'ship'
   /** Maps where the mouse turns the view */
-  const looks = isCargo || isMall || isColossal || isLastCall, /** Aboard the ship it only turns it while it is dragged */ turns = looks || isShip, dining = useSyncExternalStore(table.subscribe, () => table.get().me, () => 'waiting' as const), brickTorn = useSyncExternalStore(colossalHud.subscribe, () => colossalHud.get().torn, () => 0)
+  const looks = isCargo || isMall || isColossal || isLastCall || isClouds, /** Aboard the ship it only turns it while it is dragged */ turns = looks || isShip, dining = useSyncExternalStore(table.subscribe, () => table.get().me, () => 'waiting' as const), brickTorn = useSyncExternalStore(colossalHud.subscribe, () => colossalHud.get().torn, () => 0)
   /** Arms of theirs with something else on the shoulder, or nothing, and whether their head has gone off on its own */
   const hiddenArms = useSyncExternalStore(limbsMine.subscribe, () => limbsMine.hidden, () => 0), headAway = useSyncExternalStore(limbsMine.subscribe, () => limbsMine.here && limbsMine.out, () => false)
   const little = useSyncExternalStore(shrink.subscribe, shrink.isSmall, shrink.isSmall), hasWatch = gear.includes('shrinkwatch'), mall = useMallHud(), /** What is left of it, after a wall */ outfit = underneath(clothes, isMall ? mall.worn : 0), shape: Beast | null = isColossal || isLastCall ? null : isMall && mall.role === 'monster' ? mall.beast : mall.phase === 'waiting' || !isMall ? mall.form : null, monster = !!shape, noInternet = isMall && !isSandbox && mall.phase === 'hunt' && mall.role === 'survivor'
@@ -919,9 +926,11 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
   /** How far under water, 0 to 1, how fast each hand is going compared to the rest of them, and whether they are on their way down a slide */
   const swimming = useRef(0), strokes = useRef([new Vector3(), new Vector3()]), chute = useRef(false)
   const solidSurface = useMemo(() => {
-    const course = challengeDifficulty, whole = isChallenge && course ? (point: Vector3) => challengeContact(point, course) : isCargo ? cargoContact : isMall ? mallContact : isColossal ? colossalContact : isLastCall ? () => null : handContact
+    const course = challengeDifficulty, whole = isChallenge && course ? (point: Vector3) => challengeContact(point, course) : isCargo ? cargoContact : isMall ? mallContact : isColossal ? colossalContact : isLastCall ? () => null : isClouds ? cloudContact : handContact
     return (point: Vector3) => shrink.small ? fine(whole, point, SMALL) : whole(point)
-  }, [isChallenge, isCargo, isMall, isColossal, isLastCall, challengeDifficulty])
+  }, [isChallenge, isCargo, isMall, isColossal, isLastCall, isClouds, challengeDifficulty])
+  /** Two wings, and what the hands on the ends of them are asking for. And whether they have gone over the edge in the hold, or have just come out of the bottom of it. */
+  const wings = useRef(new Glider()), holds = useRef<Hold>({ pitch: 0, bank: 0, look: 0 }), plunging = useRef(false), beatAt = useRef(0)
   const personalBelt = useBelt()
   const s = useMemo(scratch, []), floorOnly = useMemo(() => new FloorOnly(), []), wasGhost = useRef(false)
   const rig = useRef<Group>(null)
@@ -950,6 +959,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     else if (isMall) { const spot = waitingSpot(Math.floor(Math.random() * 8)); player.current.set(spot.x, spot.y, spot.z) }
     else if (isColossal) { const spot = colossal.spot(false); player.current.copy(spot.at); if (!gl.xr.isPresenting) desktopCamera.current?.rotation.set(-0.3, spot.yaw, 0) }
     else if (isLastCall) { table.stand(player.current); table.recentre++ }
+    // Out of the bottom of the ship, or off the edge and round again: either way they come in at the top
+    else if (isClouds) { const spot = CLOUD_SPAWNS[Math.floor(Math.random() * CLOUD_SPAWNS.length)], drops = cloudGoing.falling; cloudGoing.falling = false; cloudGoing.floats = drops; player.current.set(spot.x, drops ? 13 : 0, spot.z) }
     else player.current.set(startSpot, 0, 7)
     player.current.sub(bodyOffset.current)
     vrGround.current.standing = null // Measure again, in case the player sat down or stood up since.
@@ -960,7 +971,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
   const handReady = useRef([false, false])
   const steel = useMetalSteps()
   /** Nothing in a playroom rings when it is trodden on */
-  const metalSteps = useMemo(() => !isColossal ? steel : { hand: (_: number, loud = 1) => playBrickLandSound(loud * 0.35), foot: (_: Ground, loud = 1) => colossal.tiny ? playBrickLandSound(loud * 0.2) : playGiantStepSound(loud * 0.14) }, [isColossal, steel])
+  const metalSteps = useMemo(() => isClouds ? { hand: (_: number, loud = 1) => playPuffSound(loud * 0.5), foot: (_: Ground, loud = 1) => playPuffSound(loud * 0.35) } : !isColossal ? steel : { hand: (_: number, loud = 1) => playBrickLandSound(loud * 0.35), foot: (_: Ground, loud = 1) => colossal.tiny ? playBrickLandSound(loud * 0.2) : playGiantStepSound(loud * 0.14) }, [isColossal, isClouds, steel])
   const contactLastFrame = useRef([false, false])
   /** Whether each hand was already up against something, for `wreckage` */
   const fistIn = useRef([false, false])
@@ -1184,8 +1195,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     const command = (key: string) => {
       if (key === ' ') jumpRequested.current = true
       if (key === 'r') desktopHit.current = racked.current = true
-      if (key === 'f') { if (pilot.wants) pilot.asked = true; else if (sand.wants) sand.pressed = true; else if (carts.wantsF) carts.asked = true; else grabbed.current = true }
-      if (key === 'g') tapped.current = true
+      if (key === 'f') { if (pilot.wants) pilot.asked = true; else if (sand.wants) sand.pressed = true; else if (cloudGoing.wants) cloudGoing.asked = true; else if (carts.wantsF) carts.asked = true; else grabbed.current = true }
+      if (key === 'g') { if (cloudGoing.wants) cloudGoing.asked = true; else tapped.current = true }
       if (['1', '2', '3'].includes(key)) desktopPart.current = Number(key) - 1
       if (key === 't') desktopReset.current = true
     }
@@ -1230,7 +1241,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     const locked = () => document.pointerLockElement === canvas
     const down = (event: PointerEvent) => {
       if (gl.xr.isPresenting || event.button !== 0) return
-      if (locked()) { mouseDown.current = tapped.current = true; return }
+      if (locked()) { if (cloudGoing.wants) cloudGoing.asked = true; else mouseDown.current = tapped.current = true; return }
       dragging = true
       // Refused on some devices; dragging turns the view there
       try { void (canvas.requestPointerLock() as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* Dragging still works */ }
@@ -1334,7 +1345,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     if (active && !wasActive.current) { spawn(); rig.current?.position.copy(player.current); if (rig.current) rig.current.rotation.y = 0 }
     wasActive.current = active
     const feet = s.feet.copy(player.current).add(bodyOffset.current); feet.y += legs.current
-    const floorHeight = challengeDifficulty ? challengeFloor(feet, challengeDifficulty) : isCargo ? cargoFloor(feet) : isMall ? mallFloor(feet) : isColossal ? colossalFloor(feet) : isLastCall ? 0 : shipFloor(feet)
+    const floorHeight = challengeDifficulty ? challengeFloor(feet, challengeDifficulty) : isCargo ? cargoFloor(feet) : isMall ? mallFloor(feet) : isColossal ? colossalFloor(feet) : isLastCall ? 0 : isClouds ? cloudFloor(feet) : shipFloor(feet)
 
     const { x: hereX, z: hereZ } = player.current, near = active && isShip && (Math.hypot(hereX - LOBBY_BOARD.x, hereZ - LOBBY_BOARD.z) < 2.6 || nearBus(hereX, hereZ, 1.6))
     if (near !== atBoard.current) { atBoard.current = near; onAtBoard(near) }
@@ -1520,7 +1531,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         const fingers = fingerVisuals.current[index]
         if (fingers[0]) fingers[0].rotation.x = -grip * 1.35
         if (fingers[1]) fingers[1].rotation.x = -trigger * 1.35
-        if (fingers[2]) fingers[2].rotation.y = thumb * 2.15
+        if (fingers[2]) fingers[2].rotation.y = thumb * 1.55
         closed.current[index] = trigger > 0.75 && grip > 0.75 && thumb > 0.75
         handWorld.current[index].copy(current).multiplyScalar(size).add(player.current)
         const mine: 0 | 1 = handedness === 'left' ? 0 : 1, taken = isColossal && colossal.holds[mine]
@@ -1610,13 +1621,13 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       if (groundMoved) handReady.current = [false, false] // The jump in hand height is not a push.
     } else if (active && !isPresenting) {
       closed.current = [false, false]
-      const alternatingSwing = legged ? 0 : Math.min(swingImpulse.current, 0.6)
+      const alternatingSwing = legged || wings.current.on ? 0 : Math.min(swingImpulse.current, 0.6)
       // Where the mouse turns the view, forwards is wherever the player looks
       const heading = limbsMine.yaw ?? (turns ? desktopCamera.current?.rotation.y ?? 0 : 0)
       velocity.current.x -= Math.sin(heading) * alternatingSwing * 8 * dt
       velocity.current.z -= Math.cos(heading) * alternatingSwing * 8 * dt
       // Nobody goes left without a left arm, or anywhere without either
-      const walk = s.walk.set(0, 0, 0); if (!(held || limp || !arms || weightless || pushed.flying || swimming.current > AFLOAT)) walk.set(Number(keys.current.has('d') && !isTorn(torn, 'right-arm')) - Number(keys.current.has('a') && (isChallenge || !isTorn(torn, 'left-arm'))), 0, Number(keys.current.has('s')) - Number(keys.current.has('w') || keys.current.has('arrowup'))).applyAxisAngle(UP, heading)
+      const walk = s.walk.set(0, 0, 0); if (!(held || limp || !arms || weightless || wings.current.on || pushed.flying || swimming.current > AFLOAT)) walk.set(Number(keys.current.has('d') && !isTorn(torn, 'right-arm')) - Number(keys.current.has('a') && (isChallenge || !isTorn(torn, 'left-arm'))), 0, Number(keys.current.has('s')) - Number(keys.current.has('w') || keys.current.has('arrowup'))).applyAxisAngle(UP, heading)
       strolling.current.copy(walk); if (alternatingSwing > 0.05) { strolling.current.x -= Math.sin(heading); strolling.current.z -= Math.cos(heading) }
       if (legged) stick.current.way.copy(walk).clampLength(0, 1); else if (walk.lengthSq()) {
         const vertical = velocity.current.y
@@ -1656,6 +1667,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       rig.current?.position.copy(player.current)
       return
     }
+    // ---- On the back of something. That has moved, so they have.
+    if (isClouds && active) { storm.place(performance.now()); const under = s.gap.copy(player.current).add(bodyOffset.current); under.y += legs.current; if (storm.carry(under, s.away)) { player.current.add(s.away); rig.current?.position.copy(player.current); for (const hand of [0, 1]) if (handReady.current[hand]) previousWorld.current[hand].add(s.away) } }
     if (isColossal && colossal.out) { const { at, going } = colossal.out; colossal.out = null; if (at) { if (isPresenting) blink(); player.current.copy(at).sub(bodyOffset.current).y -= legs.current } rig.current?.position.copy(player.current); velocity.current.copy(going); pushed.flying = colossal.aloft; handReady.current = [false, false] }
 
     // ---- On somebody, or on something with a motor in it. That has moved, so they have.
@@ -1724,7 +1737,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     if (active) {
       if (pushed.by.lengthSq()) { velocity.current.add(pushed.by); pushed.by.set(0, 0, 0) }
       if (pushed.launch) { const { at, going } = pushed.launch; pushed.launch = null; velocity.current.copy(going); pushed.flying = going.length() > 2; if (at) player.current.copy(at).sub(bodyOffset.current).y -= legs.current; else if (going.y > 0) player.current.y += 0.06 }
-      const canJump = player.current.y + legs.current <= floorHeight + 0.12 || isColossal && wadingIn(feet) > 0.5, running = legged && !held && !limp && !weightless && swimming.current < AFLOAT
+      const beaten = jumpRequested.current, canJump = player.current.y + legs.current <= floorHeight + 0.12 || isColossal && wadingIn(feet) > 0.5, running = legged && !held && !limp && !weightless && swimming.current < AFLOAT
       stick.current.leap = running && jumpRequested.current; stick.current.duck = running && duckRequested.current; duckRequested.current = false
       if (jumpRequested.current && !legged && !isPresenting && canJump && arms > 0 && !held && !limp && !weightless) {
         velocity.current.y = little ? LITTLE.jump : isChallenge ? CHALLENGE_JUMP_IMPULSE : size > 1 ? MONSTER_JUMP : JUMP
@@ -1738,7 +1751,29 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       // The Royal Knight's wings: A, held, or Space, and off he goes wherever he is looking
       const winged = flies(form) && !held && !limp && !weightless && !ghost, flapping = winged && (isPresenting ? controllers.some(c => c.visible && (c.userData.inputSource as XRInputSource | undefined)?.handedness === 'right' && !!(c.userData.inputSource as XRInputSource).gamepad?.buttons[4]?.pressed) : keys.current.has(' '))
       soar.current = flapping ? soar.current + dt : 0; const soaring = mallRun.aloft = flapping && (isPresenting || soar.current > WINGS.wait)
-      if (!running && !weightless && !soaring) velocity.current.y -= (isChallenge ? CHALLENGE_GRAVITY : 9.81) * dt * (thrown ? THROW.falls : little ? LITTLE.falls : 1)
+      // ---- Canvas on both shoulders and nothing underfoot (lib/cloudWings.ts). Nothing above this has any say in where that goes either.
+      const sail = wings.current, hover = player.current.y + legs.current - floorHeight
+      if (!isClouds || !limbsMine.winged || held || limp || weightless || climb.hanging) { if (sail.on) sail.stop() }
+      else if (cloudGoing.thrown) { sail.stop(); if (velocity.current.y < 1) cloudGoing.thrown = false }
+      else if (!sail.on && hover > (velocity.current.y > 0.5 ? 1 : 0.45)) { sail.start(velocity.current, isPresenting ? yawIn(bodyLook(state.camera, s.look)) : desktopCamera.current?.rotation.y ?? 0); pushed.flying = false; playCanvasSound(0.7); buzz('both', 0.5, 120) }
+      if (sail.on) {
+        const hold = holds.current
+        if (isPresenting) { holdOf(limbsMine.hands[0], limbsMine.turns[0], limbsMine.hands[1], limbsMine.turns[1], yawIn(bodyLook(state.camera, s.look)), hold); const down = -(strokes.current[0].y + strokes.current[1].y) / 2; if (strokes.current.every(one => one.y < -1.1) && sail.flap(down)) { playCanvasSound(Math.min(1, down / 3)); buzz('both', 0.6, 90) } }
+        else {
+          const has = (...names: string[]) => Number(names.some(name => keys.current.has(name))), node = desktopCamera.current
+          hold.look = node?.rotation.y ?? 0; hold.pitch = MathUtils.clamp((node?.rotation.x ?? 0) * 1.05 + has('s', 'arrowdown') * 0.55 - has('w', 'arrowup') * 0.6, -1, 1); hold.bank = MathUtils.damp(hold.bank, has('d') - has('a'), 6, dt)
+          // Going round takes the view round with it, or they would be flying sideways
+          if (node && hold.bank) node.rotation.y -= hold.bank * 0.95 * dt
+          if ((beaten || keys.current.has(' ')) && sail.flap(3)) playCanvasSound(0.8)
+        }
+        sail.step(dt, velocity.current, hold, lifts(feet.x, feet.y, feet.z)); falling.current = 0; cloudGoing.floats = false
+        if (t > beatAt.current) { beatAt.current = t + 0.9 - Math.min(0.55, sail.speed * 0.02) + Math.random() * 0.3; if (sail.speed > 13) { playCanvasSound(Math.min(0.5, (sail.speed - 11) * 0.035)); buzz('both', 0.12 + sail.speed * 0.008, 60) } }
+      }
+      const spread = limbsMine.spread; spread.k = MathUtils.damp(spread.k, sail.on ? 1 : 0, 6, dt); spread.pitch = MathUtils.damp(spread.pitch, sail.on ? holds.current.pitch : 0, 7, dt); spread.bank = sail.on ? sail.lean : spread.bank * Math.exp(-7 * dt); cloudGoing.speed = sail.on ? sail.speed : 0
+      if (shaker.current && isClouds && !isPresenting) shaker.current.rotation.z = MathUtils.damp(shaker.current.rotation.z, sail.on ? -sail.lean * 0.3 : 0, 5, dt)
+      // Coming down with nothing to come down on, or with half of what it takes
+      if (isClouds && !sail.on && (cloudGoing.floats || limbsMine.sails(0) || limbsMine.sails(1)) && hover > 0.3) { velocity.current.y -= 9.81 * dt; feather(velocity.current, isPresenting ? null : strolling.current, dt); falling.current = Math.min(falling.current, 3.6) }
+      else if (!running && !weightless && !soaring && !sail.on) velocity.current.y -= (isChallenge ? CHALLENGE_GRAVITY : 9.81) * dt * (thrown ? THROW.falls : little ? LITTLE.falls : 1)
       // On a keyboard: Space, held, with a wall in the way. Hand over hand until there is no more of it, and then over.
       const climber = scaling.current, eager = !isPresenting && !weightless && !winged && !isChallenge && !legged && keys.current.has(' ') && !held && !limp && arms > 0 && swimming.current < AFLOAT && !sliding.current
       climber.held = eager ? climber.held + dt : 0
@@ -1752,7 +1787,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         } else if (climber.on > 0) { velocity.current.x = -Math.sin(looking) * 2.2; velocity.current.z = -Math.cos(looking) * 2.2 }
       }
       climber.on = Math.max(0, climber.on - dt)
-      if (!pushed.flying && !running) { velocity.current.x *= Math.pow(0.65, dt); velocity.current.z *= Math.pow(0.65, dt) }
+      if (!pushed.flying && !running && !sail.on) { velocity.current.x *= Math.pow(0.65, dt); velocity.current.z *= Math.pow(0.65, dt) }
       if (soaring) { glide(velocity.current, state.camera.getWorldDirection(s.gaze), dt, player.current.y + legs.current - floorHeight); pushed.flying = chute.current = false; falling.current = 0 }
       if (weightless) { drift(velocity.current, steering ? steer.multiplyScalar(FEEL.mod.flySpeed) : null, dt); pushed.flying = chute.current = false; falling.current = 0 }
       if (isMall && !held && !weightless) {
@@ -1820,6 +1855,9 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         } else if (isMall) {
           landingHeight = collideMall(body, previousBody, velocity.current, bodyHeight.current, wide) - low
           settled()
+        } else if (isClouds) {
+          landingHeight = collideClouds(body, previousBody, velocity.current, bodyHeight.current, wide) - low
+          settled()
         } else if (isColossal) {
           landingHeight = collideColossal(body, previousBody, velocity.current, bodyHeight.current) - low
           settled()
@@ -1838,7 +1876,13 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
 
       // Up as far as the sky and down as far as the cellar, and no further
       if (weightless) player.current.y = MathUtils.clamp(player.current.y, -12, 70)
-      if (!Number.isFinite(player.current.lengthSq()) || player.current.y < -15 || player.current.y > 75) {
+      // Over the edge in the dock yard. There is nothing down there to hit, and by the time there would be they are somewhere else.
+      if (isCargo && player.current.y + legs.current < -0.6 && overShaft(feet.x, feet.z)) {
+        if (!plunging.current) { plunging.current = true; playFallSound(1); buzz('both', 0.5, 600) }
+        if (player.current.y < SHAFT.gone && !busy) { cloudGoing.falling = true; teleportToMap('clouds'); playMusic('clouds') }
+      } else plunging.current = false
+      if (isClouds && player.current.y < FALLS) { cloudGoing.falling = true; blink(); playFallSound(0.7); sail.stop() }
+      if (!Number.isFinite(player.current.lengthSq()) || player.current.y < (isClouds ? FALLS : isCargo ? -90 : -15) || player.current.y > (isClouds ? CEILING + 2 : 75)) {
         pushed.flying = false
         spawn()
       }
@@ -1848,7 +1892,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       if (legged) mallRun.feet.copy(player.current).add(bodyOffset.current).y += legs.current
       if (player.current.y <= landingHeight) {
         player.current.y = landingHeight
-        if (velocity.current.y <= 0) pushed.flying = false
+        if (velocity.current.y <= 0) { pushed.flying = false; cloudGoing.floats = false; if (sail.on) { if (sail.speed > 6) { playCanvasSound(0.9); buzz('both', 0.6, 130) } sail.stop() } }
         if (velocity.current.y < 0) velocity.current.y = 0
         // Somebody's suspension. It gives back most of what it was given, and it tells everybody.
         if (isMall && fallSpeed > 1.4 && inStreet(player.current.z)) {
@@ -1873,7 +1917,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       if (!grounded) falling.current = weightless ? 0 : Math.max(0, fallSpeed)
       else if (falling.current > 1.6) {
         const weight = MathUtils.clamp(falling.current / 7, 0.2, 1)
-        land(falling.current); playLandSound(weight * FEEL.sound.footsteps); buzz('both', FEEL.haptics.footstep * (1 + weight * 3), 50 + weight * 50)
+        land(falling.current); if (isClouds) playPuffSound(0.4 + weight * 0.6); else playLandSound(weight * FEEL.sound.footsteps); buzz('both', FEEL.haptics.footstep * (1 + weight * 3), 50 + weight * 50)
         falling.current = 0; stepDistance.current = 0
       } else falling.current = 0
       if ((grounded || legged && (limbs.climbing || limbs.over)) && !sliding.current) {
@@ -2001,9 +2045,9 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     <>
       <VisorOverlay />
       <Visor motion={motion} />
-      <LevelSound level={isCargo ? 'cargo' : isSandbox ? 'sandbox' : isMall ? 'mall' : isColossal ? 'colossal' : isLastCall ? 'lastcall' : isChallenge ? 'challenge' : 'ship'} active={active && !busy} muted={muted} />
-      <group><ambientLight name={isCargo ? 'cargo-ambient' : 'ambient'} intensity={isLastCall || isMall ? 0 : isColossal ? 0.5 : isCargo ? 0.72 : isChallenge ? dark ? 0 : 0.62 : 1.3} color={isMall ? '#8c96b8' : isColossal ? '#f4ece0' : isCargo ? '#a5ad98' : isChallenge ? '#d8b89a' : '#d9cba8'} />
-      <hemisphereLight name={isCargo ? 'cargo-sky' : 'sky'} intensity={isMall || isLastCall ? 0 : isColossal ? 1.15 : isCargo ? 0.5 : isChallenge ? dark ? 0 : 0.7 : 1.3} color={isMall ? '#7f8fc0' : isColossal ? '#e6eef5' : isCargo ? '#99a890' : isChallenge ? '#6f6a5c' : '#f3e2b8'} groundColor={isMall ? '#1a1218' : isColossal ? '#b79a72' : isCargo ? '#12130e' : isChallenge ? '#e0601f' : '#5a4f3c'} />
+      <LevelSound level={isCargo ? 'cargo' : isSandbox ? 'sandbox' : isMall ? 'mall' : isColossal ? 'colossal' : isLastCall ? 'lastcall' : isClouds ? 'clouds' : isChallenge ? 'challenge' : 'ship'} active={active && !busy} muted={muted} />
+      <group><ambientLight name={isCargo ? 'cargo-ambient' : 'ambient'} intensity={isLastCall || isMall || isClouds ? 0 : isColossal ? 0.5 : isCargo ? 0.72 : isChallenge ? dark ? 0 : 0.62 : 1.3} color={isMall ? '#8c96b8' : isColossal ? '#f4ece0' : isCargo ? '#a5ad98' : isChallenge ? '#d8b89a' : '#d9cba8'} />
+      <hemisphereLight name={isCargo ? 'cargo-sky' : 'sky'} intensity={isMall || isLastCall || isClouds ? 0 : isColossal ? 1.15 : isCargo ? 0.5 : isChallenge ? dark ? 0 : 0.7 : 1.3} color={isMall ? '#7f8fc0' : isColossal ? '#e6eef5' : isCargo ? '#99a890' : isChallenge ? '#6f6a5c' : '#f3e2b8'} groundColor={isMall ? '#1a1218' : isColossal ? '#b79a72' : isCargo ? '#12130e' : isChallenge ? '#e0601f' : '#5a4f3c'} />
       {/* The cargo ship and the mall bring their own lamps; they have no sun and cast no shadows, which keeps headsets smooth */}
       {!looks && <><directionalLight position={[4, 9, 3]} intensity={dark ? 0 : isChallenge ? 1.7 : 1.35} color="#ffe2b0" castShadow shadow-mapSize-width={512} shadow-mapSize-height={512} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={20} shadow-camera-bottom={-20} />
       <pointLight position={[0, 2.5, -5]} intensity={dark ? 0 : 26} distance={15} color="#ffbe6e" />
@@ -2033,7 +2077,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
                 </group>
               ))}
               <group position={[0.06, 0, 0]} ref={element => { fingerVisuals.current[index][2] = element }}>
-                <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <group position={[BONE_THUMB[0] - 0.06, BONE_THUMB[1], BONE_THUMB[2]]} rotation={[0, -0.95, 0]} scale={0.86}><Bone of="digit" fresh={fresh} /></group>}><mesh position={[0.03, 0, -0.007]} rotation={[0, 0.25, -Math.PI / 2]} castShadow>
+                <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <group position={[BONE_THUMB[0] - 0.06, BONE_THUMB[1], BONE_THUMB[2]]} rotation={[0, -0.95, 0]} scale={0.86}><Bone of="digit" fresh={fresh} /></group>}><mesh position={[0.02, -0.006, -0.024]} rotation={[0, 0.82, -Math.PI / 2]} castShadow>
                   <capsuleGeometry args={[0.025, 0.05, 4, 10]} /><Skin outfit={outfit} part="hand" color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} />
                 </mesh></Boned>
               </group>
@@ -2098,6 +2142,13 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         <Suspense fallback={<Arriving words="LAYING THE TABLE" below="sit up straight" />}>
           <BloodOn map="lastcall" />
           <LastCallPlay active={active && !busy} camera={desktopCamera} controllers={controllers} keys={keys} grabbing={spare} racking={() => { const now = racked.current; racked.current = false; return now }} clicking={() => { const now = tapped.current && !limbsMine.crawl; tapped.current = false; return now }} busyHand={apart} />
+        </Suspense>
+      )}
+      {isClouds && (
+        <Suspense fallback={<Arriving words="FALLING" below="this may take a moment" />}>
+          <CloudsMap />
+          <BloodOn map="clouds" />
+          <CloudsPlay active={active && !busy} player={player} offset={bodyOffset} controllers={controllers} camera={desktopCamera} coins={coins ?? 0} onEarn={onEarn} onHold={() => teleportToMap('cargo')} clicking={() => { const now = tapped.current && !limbsMine.crawl; tapped.current = false; return now }} />
         </Suspense>
       )}
       {shape && <MonsterViewArms beast={shape} camera={desktopCamera} />}{shape === 'dredge' && <OwnChain />}{shape === 'coil' && <OwnSprings />}{shape === 'enforcer' && <OwnHooks />}{shape === 'gantry' && <OwnWires beast="gantry" />}{runs(shape) && <OwnLegs />}{isMall && <SelfDestructWatch controllers={controllers} />}
@@ -2171,7 +2222,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       <ShoulderPlushie equipped={plushieEquipped && !scared && !monster && !mall.dying && !(mall.torn & 2)} speaking={speaking} hat={equipped} controllers={controllers} seat={plushieSeat} />
       <VRCamera controllers={controllers} fingerVisuals={fingerVisuals} active={active} hidden={scared} map={map} hand={cameraHand} />
       {dark && <CurseTorch />}
-      {active && !isColossal && !isLastCall && !dark && <Motes key={`air-${isMall ? 'btm' : isChallenge ? 'challenge' : map}`} map={isCargo ? 'cargo' : isMall ? 'btm' : isChallenge ? 'challenge' : 'ship'} />}
+      {active && !isColossal && !isLastCall && !isClouds && !dark && <Motes key={`air-${isMall ? 'btm' : isChallenge ? 'challenge' : map}`} map={isCargo ? 'cargo' : isMall ? 'btm' : isChallenge ? 'challenge' : 'ship'} />}
       <FaintHands />
       <SlideSparks position={player} velocity={velocity} sliding={sliding} hands={handWorld} />
       {isShip && <Suspense fallback={null}>
@@ -2202,7 +2253,7 @@ const SURVIVOR = { id: 'survivor', type: 'Cosmetic', name: 'BTM survivor', price
 const WON_AT: Partial<Record<string, string>> = { horns: 'TOP OF IMPOSSIBLE', survivor: 'LIVE THROUGH BTM' }
 type WatchEntry = ShopEntry | typeof MONSTER | typeof HORNS | typeof SURVIVOR | typeof MOD_HAT | typeof OWNER_CROWN | typeof FACE_PAINT
 /** How far apart the places to go are on the watch, top to bottom, when there are that many of them */
-const mapRow = (many: number) => 0.36 / Math.max(6, many)
+const mapRow = (many: number) => 0.36 / Math.max(7, many)
 const WATCH_TABS = ['color', 'cosmetics', 'shop', 'coins', 'inventory', 'maps'] as const, OWNERS_TABS = [...WATCH_TABS, 'owner'] as const
 /** The middle of each switch on the owner's page. High up, since the bottom of the page is behind the watch. */
 const ownerRow = (i: number) => 0.354 - i * 0.066
@@ -2305,6 +2356,7 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
         { label: 'SLOT 4: SANDBOX', enabled: !busy && destination !== 'sandbox', active: destination === 'sandbox', run: () => onTravel('sandbox') },
         { label: 'SLOT 5: COLOSSAL', enabled: !busy && destination !== 'colossal', active: destination === 'colossal', run: () => onTravel('colossal') },
         { label: 'SLOT 6: LAST CALL', enabled: !busy && destination !== 'lastcall', active: destination === 'lastcall', run: () => onTravel('lastcall') },
+        { label: 'SLOT 7: CLOUDS', enabled: !busy && destination !== 'clouds', active: destination === 'clouds', run: () => onTravel('clouds') },
         ...(away ? [returnRow] : []),
       ]
   const [shopPage, setShopPage] = useState(0), [atMonsters, setAtMonsters] = useState(false)

@@ -311,9 +311,9 @@ export function usePlayerInventory() {
     catch (error) { toast.error(error instanceof Error ? error.message : 'That DNA did not save') }
   }
   /** DNA won in a fight. Waits its turn like the other rewards. */
-  async function earn(dna: number, why: string) {
+  async function earn(dna: number, why: string, quiet = false) {
     while (pending.current) await new Promise(resolve => setTimeout(resolve, 50))
-    try { await walletChange(undefined, dna); toast.success(`${dna} DNA ${why}`) }
+    try { await walletChange(undefined, dna); if (!quiet) toast.success(`${dna} DNA ${why}`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'That DNA did not save') }
   }
   return { rank, levelUp, survive, beast, chooseBeast, earn, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, gear, plushieEquipped, bodyColor, setBodyColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt: beltMutation.mutateAsync, beltBusy: beltMutation.isPending, guns: new Set((profile?.wardrobe ?? []).filter(isShopGun)) as ReadonlySet<string>, purchaseItem: (item: InventoryItem, price: number) => walletChange({ item, price }), rewardDefeat, rewardChallenge }

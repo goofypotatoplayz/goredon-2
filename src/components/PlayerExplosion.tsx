@@ -190,13 +190,13 @@ export function PlayerExplosion({ origin, color = '#ffffff', onComplete }: Playe
 
   return (
     <group>
-      {/* Central Explosion Light & Expanding Flash */}
+      {/* Expanding flash */}
       <group ref={flash} position={origin.toArray()}>
         <mesh>
           <sphereGeometry args={[1.2, 16, 12]} />
           <meshBasicMaterial color="#05cdff" transparent opacity={0.8} />
         </mesh>
-        <pointLight intensity={24} distance={15} color="#05cdff" decay={1.5} />
+        {/* No lamp of its own. One more lamp than there was a moment ago means every material in the place has to be made again, and everybody stops dead while it is. */}
       </group>
 
       {/* Exploding Debris Pieces */}

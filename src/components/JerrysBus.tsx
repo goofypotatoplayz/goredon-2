@@ -9,6 +9,7 @@ import { BUS, deckOf, JERRY, jerrysLook, nearBus, RACK, RACK_WIDTH, SIGN, STALLS
 import { buildBus, grimeTexture } from '@/lib/busModel'
 import { COSMETIC_NAMES, COSMETIC_PRICES, isClothes, isGear, isWorn, type Cosmetic, type GearId, type Outfit, type Owned, type ShopAction, type SoldId } from '@/lib/cosmetics'
 import { vrMultiplayer } from '@/lib/multiplayer'
+import { Baked, Near } from './Baked'
 import { BusRoofDeck, Upstairs, type UpstairsProps } from './BusUpstairs'
 import { CrackedHalo, GuardHelm } from './BusWear'
 import { GearShow } from './Gear'
@@ -47,7 +48,13 @@ export function JerrysBus({ controllers, fingerVisuals, player, coins, owned, eq
   const worn = { hat: equipped, clothes: outfit, plushie: plushieEquipped, gear }
 
   // Small print is not worth drawing from the far end of the ship
-  useFrame(() => { if (labels.current) labels.current.visible = nearBus(player.current.x, player.current.z, 6.5) && deck() === 0 })
+  const small = useRef(new Map<string, Group | null>())
+  useFrame(() => {
+    if (!labels.current) return
+    const on = labels.current.visible = nearBus(player.current.x, player.current.z, 5) && deck() === 0
+    // And what it is called, and the button, only off the racks they are stood at. What it costs can be read from the door.
+    if (on) for (const { id, x, z } of STALLS) { const g = small.current.get(id); if (g) g.visible = Math.hypot(eyes.x - BUS.x - x, eyes.z - BUS.z - z) < 2.2 }
+  })
 
   const press = (id: SoldId) => {
     // A click can reach a button through the bus wall, so only customers inside count
@@ -62,9 +69,11 @@ export function JerrysBus({ controllers, fingerVisuals, player, coins, owned, eq
   return <group name="jerrys-bus" position={[BUS.x, 0, BUS.z]}>
     <Wreck />
     <Neon />
-    <Smoke />
-    <Jerry player={player} line={says} coins={coins} angry={!!failedAction} />
-    {STALLS.map(stall => <group key={stall.id} position={[stall.x, BUS.floor + stall.y, stall.z]} rotation={[0, stall.yaw, 0]}><Display stall={stall} /></group>)}
+    <Near x={BUS.x} z={BUS.z} within={13}>
+      <Smoke />
+      <Jerry player={player} line={says} coins={coins} angry={!!failedAction} />
+      {STALLS.map(stall => <group key={stall.id} position={[stall.x, BUS.floor + stall.y, stall.z]} rotation={[0, stall.yaw, 0]}><Display stall={stall} /></group>)}
+    </Near>
     <TouchContext.Provider value={touchables}>
       <group ref={labels}>
         {STALLS.map(({ id, x, y, z, yaw }) => {
@@ -72,15 +81,17 @@ export function JerrysBus({ controllers, fingerVisuals, player, coins, owned, eq
           const name = COSMETIC_NAMES[id].toUpperCase(), wide = RACK_WIDTH - 0.06
           return <group key={id} position={[x, BUS.floor + y, z]} rotation={[0, yaw, 0]}>
             <group position={[0, SIGN.y, SIGN.z]} rotation={[SIGN.tilt[y === RACK.shelves[1] ? 1 : 0], 0, 0]}>
+              <group ref={node => { small.current.set(id, node) }}>
               <Text raycast={() => {}} position={[0, 0.148, 0.004]} fontSize={Math.min(0.047, wide * 1.75 / name.length)} maxWidth={wide} color="#ffffff" anchorX="center" anchorY="middle">{name}</Text>
-              {/* Black on yellow, as big as it goes, so that nobody has to walk over to find out they cannot afford it */}
-              <mesh position={[0, 0.042, 0.003]} raycast={() => {}}><planeGeometry args={[wide, 0.145]} /><meshBasicMaterial color={mine ? '#37d67a' : broke ? '#ff4a5e' : '#ffe14d'} toneMapped={false} /></mesh>
-              <Text raycast={() => {}} position={[0, 0.04, 0.006]} fontSize={0.122} letterSpacing={-0.01} strokeColor="#0a0a0a" strokeWidth={0.0022} color="#0a0a0a" anchorX="center" anchorY="middle" material-toneMapped={false}>{mine ? 'YOURS' : `${COSMETIC_PRICES[id].toLocaleString('en-GB')} DNA`}</Text>
               <BoardButton y={-0.108} width={wide} height={0.115} fontSize={0.066}
                 label={on ? 'TAKE OFF' : mine ? 'WEAR' : 'BUY'}
                 color={broke ? '#ff2440' : on ? '#12414a' : mine ? '#1f7a4a' : '#ffcf3f'}
                 textColor={mine ? '#eafff2' : broke ? '#fff1f1' : '#1b1204'}
                 onPress={() => press(id)} />
+              </group>
+              {/* Black on yellow, as big as it goes, so that nobody has to walk over to find out they cannot afford it */}
+              <mesh position={[0, 0.042, 0.003]} raycast={() => {}}><planeGeometry args={[wide, 0.145]} /><meshBasicMaterial color={mine ? '#37d67a' : broke ? '#ff4a5e' : '#ffe14d'} toneMapped={false} /></mesh>
+              <Text raycast={() => {}} position={[0, 0.04, 0.006]} fontSize={0.122} letterSpacing={-0.01} strokeColor="#0a0a0a" strokeWidth={0.0022} color="#0a0a0a" anchorX="center" anchorY="middle" material-toneMapped={false}>{mine ? 'YOURS' : `${COSMETIC_PRICES[id].toLocaleString('en-GB')} DNA`}</Text>
             </group>
           </group>
         })}
@@ -141,7 +152,7 @@ function Faulty({ every, children }: { every: number; children: ReactNode }) {
     const t = clock.elapsedTime % every
     if (group.current) group.current.visible = t > 0.75 || Math.sin(t * 47) + Math.sin(t * 19) > 0.2
   })
-  return <group ref={group}>{children}</group>
+  return <group ref={group} userData={{ live: true }}>{children}</group>
 }
 
 function SignBoard({ width, height }: { width: number; height: number }) {
@@ -166,8 +177,8 @@ const BULBS = ['#ff5fb8', '#ffd45e', '#5ff0ff', '#a6ff4d']
 
 function Neon() {
   const glow = useRef<PointLight>(null)
-  useFrame(({ clock }) => { if (glow.current) glow.current.intensity = 11 + Math.sin(clock.elapsedTime * 2.3) * 0.9 })
-  return <group>
+  useFrame(({ clock }) => { if (glow.current) glow.current.intensity = 21 + Math.sin(clock.elapsedTime * 2.3) * 1.4 })
+  return <group><Baked>
     {/* Between the decks, facing the hall */}
     <group position={[-W - 0.13, 2.62, 0.7]} rotation={[0, -Math.PI / 2, 0]}><group rotation={[-0.03, 0, 0.018]}>
       <SignBoard width={6.1} height={0.86} />
@@ -190,9 +201,10 @@ function Neon() {
     {EAVES.map((points, i) => <Tube key={i} points={points} color={i ? CYAN : PINK} radius={0.02} />)}
     <Tube points={SKIRT} color={PINK} radius={0.022} />
     <group position={[-1.2, 2.24, BUS.front + 0.16]}><NeonText color={LIME} size={0.22}>OPEN</NeonText></group>
+    </Baked>
     <FairyLights />
-    <pointLight ref={glow} position={[0, 2.1, 3.1]} color="#ffe3cf" intensity={13} distance={7.5} decay={1.5} />
-    <pointLight position={[-0.4, 2.1, -1.1]} color="#ffd6e8" intensity={12} distance={6.5} decay={1.5} />
+    {/* One lamp does all of downstairs. Every lamp there is gets asked about by every dot on the screen, all over the ship. */}
+    <pointLight ref={glow} position={[-0.25, 2.1, 1.5]} color="#ffdfd4" intensity={21} distance={9} decay={1.35} />
     <pointLight position={[-3.4, 2.7, 1.2]} color="#ff7fc4" intensity={12} distance={7.5} decay={1.6} />
   </group>
 }
@@ -220,7 +232,7 @@ function Display({ stall: { id, x } }: { stall: Stall }) {
   const turning = useRef<Group>(null)
   useFrame(({ clock }) => { if (turning.current) turning.current.rotation.y = Math.sin(clock.elapsedTime * 0.7 + x + id.length) * 0.5 })
   return <group>
-    <group ref={turning} position={[0, 0.445, -0.07]} scale={0.94}>
+    <group ref={turning} position={[0, 0.445, -0.07]} scale={0.94}><Baked as={id} shadows={false}>
       {id === 'plushie' ? <group scale={0.185}><MiniAvatar color="#ffffff" speaking={0} ragdoll /></group>
         : isGear(id) ? <group scale={0.42}><GearShow id={id} /></group>
         : isClothes(id) ? <group scale={id === 'royalguard' || id === 'fallenangel' ? 0.265 : 0.31} position={[0, 0.03, 0]}>
@@ -236,7 +248,7 @@ function Display({ stall: { id, x } }: { stall: Stall }) {
             <group position={[0, 1.12, 0]}><HeadCosmetic item={id} /></group>
             {id === 'beanie' && <group position={[0, -0.3, 0.12]} rotation={[-0.12, 0, 0]} scale={0.8}><CardboardSign alone /></group>}
           </group>}
-    </group>
+    </Baked></group>
   </group>
 }
 
@@ -275,7 +287,7 @@ function Jerry({ player, line, coins, angry }: { player: RefObject<Vector3>; lin
 
 function JerrysSeat() {
   const vinyl = <meshStandardMaterial color="#3f6a5c" roughness={0.5} />
-  return <group position={[0, 0, -0.08]}>
+  return <group position={[0, 0, -0.08]}><Baked>
     <mesh position={[0, 0.34, 0.06]} castShadow><boxGeometry args={[0.86, 0.2, 0.62]} />{vinyl}</mesh>
     <mesh position={[0, 0.84, -0.27]} rotation={[-0.12, 0, 0]} castShadow><boxGeometry args={[0.86, 0.92, 0.15]} />{vinyl}</mesh>
     {/* A solid box, not tube legs: from the front those looked like his */}
@@ -286,5 +298,5 @@ function JerrysSeat() {
     {/* Split vinyl with the foam coming out, and tape over the rest */}
     <mesh position={[0.29, 1.1, -0.195]} rotation={[-0.12, 0, 0.5]} scale={[1, 0.45, 0.3]}><sphereGeometry args={[0.1, 10, 8]} /><meshStandardMaterial color="#e8d28c" roughness={1} /></mesh>
     <mesh position={[-0.27, 0.35, 0.374]} rotation={[0, 0, MathUtils.degToRad(24)]}><boxGeometry args={[0.26, 0.055, 0.006]} /><meshStandardMaterial color="#b9c0c4" metalness={0.4} roughness={0.4} /></mesh>
-  </group>
+  </Baked></group>
 }

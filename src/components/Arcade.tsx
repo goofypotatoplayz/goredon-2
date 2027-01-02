@@ -1,3 +1,4 @@
+import { ruinSums, RUINS } from '@/lib/ruin'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, DataArrayTexture, DoubleSide, FileLoader, Group, Mesh, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SRGBColorSpace, Vector3, type Texture } from 'three'
@@ -33,7 +34,7 @@ function pile(pictures: readonly Pix[], size: number, repeat: boolean) {
 /** Its own colour times whatever light falls on its corners, and not one thing more: no shine, no bumps, no shadows that move */
 const matte = (map: Texture) => new ShaderMaterial({ uniforms: { ...airWith(), uMap: { value: map }, uFail: fail, uBright: { value: BAKED.arcade.top * EXPOSURE.arcade } },
   vertexShader: 'attribute vec3 color, aLight, aFail; attribute float aLayer; varying vec3 vLit, vAt, vUv; uniform float uFail, uBright; void main() { vUv = vec3( uv, aLayer ); vLit = color * ( ( aLight * aLight + aFail * aFail * uFail ) * uBright + vec3( 0.085, 0.072, 0.105 ) ); vec4 w = modelMatrix * vec4( position, 1.0 ); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-  fragmentShader: `uniform highp sampler2DArray uMap; varying vec3 vLit, vAt, vUv; ${groundFog('arcade')}\nvoid main() { vec4 c = texture( uMap, vUv ); if ( c.a < 0.5 ) discard; gl_FragColor = vec4( c.rgb * vLit, 1.0 ); ${OUT} }` })
+  fragmentShader: `uniform highp sampler2DArray uMap; varying vec3 vLit, vAt, vUv; ${groundFog('arcade')}\n${ruinSums(RUINS.arcade, true)}\nvoid main() { vec4 c = texture( uMap, vUv ); if ( c.a < 0.5 ) discard; gl_FragColor = vec4( ruinOf( c.rgb * vLit, vAt ), 1.0 ); ${OUT} }` })
 /** Lit from behind. What each is doing about it is in `aBlink`. */
 const glowing = (map: Texture) => new ShaderMaterial({ uniforms: { ...airWith(), uMap: { value: map }, uFail: fail },
   vertexShader: /* glsl */`attribute vec3 color; attribute vec2 aBlink; attribute float aLayer; varying vec3 vLit, vAt, vUv; varying vec2 vBlink; uniform float uTime, uFail;

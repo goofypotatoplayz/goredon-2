@@ -102,9 +102,9 @@ export function FirstPersonArms({ outfit, gear = [], indoors = true, active, col
                 <boxGeometry args={[0.16, 0.18, 0.12]} />
                 <Skin outfit={outfit} color={color} glow={glow} part="hand" roughness={0.3} />
               </mesh>
-              {/* Thumb pointing forward */}
-              <mesh position={[0, 0.04, 0.07]} rotation={[0.4, 0, 0]}>
-                <capsuleGeometry args={[0.024, 0.06, 4, 8]} />
+              {/* Thumb on the front of the hand, turned in across the palm towards the other one. +Z is the palm, and the front of them is -side. */}
+              <mesh position={[-side * 0.058, -0.004, 0.046]} rotation={[-0.66, 0, -side * 0.42]}>
+                <capsuleGeometry args={[0.025, 0.075, 4, 8]} />
                 <Skin outfit={outfit} color={color} glow={glow} part="hand" />
               </mesh>
               {/* Fingers curled inward */}

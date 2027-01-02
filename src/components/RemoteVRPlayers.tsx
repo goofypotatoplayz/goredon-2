@@ -535,11 +535,11 @@ export function SingleRemoteVRPlayer({
         if (!fit) return i < 2 && !news.arms[i] ? <Fragment key={i}>{!own && <OpenWound radius={0.1} ground={underfoot} shrunk={room?.seen} drops={room?.seen} at={(seat, way) => { const b = body(); if (!b || !rootRef.current?.visible) return false; seat.set(side * 0.2, 0.31, 0).applyQuaternion(b.quaternion).add(b.position); way.set(side, 0.12, 0).applyQuaternion(b.quaternion); return true }} />}<OpenSocket radius={0.1} colour={player.color} at={(seat, way) => { const b = body(); if (!b) return false; seat.set(side * 0.2, 0.31, 0).applyQuaternion(b.quaternion).add(b.position); way.set(side, 0.32, 0).applyQuaternion(b.quaternion); return true }} /></Fragment> : null
         if (trunk) return null
         const long = lengthOf(fit.kind)
-        return <Fragment key={`${i}${news.arms[i]}${fit.cut ?? ''}`}><FittedArm kind={fit.kind} colour={fit.colour} cut={fit.cut} bare={i > 1} knee={(seat, hand, out) => { if (!stands()) return false; odds.current.gait.knee(side > 0 ? 1 : 0, how(), seat, hand, yawIn(bodyRef.current!.quaternion), long.upper, long.fore, out); return true }} working={() => !own && !!((players.get(id) ?? player).limbs?.on ?? 0) && !!((players.get(id) ?? player).limbs!.on! & 1 << i)} at={(seat, hand, turn) => {
+        return <Fragment key={`${i}${news.arms[i]}${fit.cut ?? ''}`}><FittedArm side={side} kind={fit.kind} colour={fit.colour} cut={fit.cut} bare={i > 1} knee={(seat, hand, out) => { if (!stands()) return false; odds.current.gait.knee(side > 0 ? 1 : 0, how(), seat, hand, yawIn(bodyRef.current!.quaternion), long.upper, long.fore, out); return true }} working={() => !own && !!((players.get(id) ?? player).limbs?.on ?? 0) && !!((players.get(id) ?? player).limbs!.on! & 1 << i)} at={(seat, hand, turn) => {
           const b = body(), main = hands.current[i % 2]; if (!b || !main || !rootRef.current?.visible) return false
           socket(seat)
           turn.copy(main.quaternion); const live = players.get(id) ?? player, tracked = (side < 0 ? live.leftHand : live.rightHand).visible
-          if (i < 2) hand.copy(main.position); else { extraHand(i as 2 | 3, live.limbs?.arms[i - 2] ? main.position : null, headRef.current!.position, yawIn(b.quaternion), hand); if (!tracked && fit.kind !== 'arm') { hand.set(side * 0.47, -0.52, -0.55).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } }
+          if (i < 2) { hand.copy(main.position); if (!tracked && fit.kind === 'wing') { hand.set(side * 0.74, -0.2, -0.3).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } } else { extraHand(i as 2 | 3, live.limbs?.arms[i - 2] ? main.position : null, headRef.current!.position, yawIn(b.quaternion), hand); if (!tracked && fit.kind !== 'arm') { hand.set(side * 0.47, -0.52, -0.55).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } }
           // Nobody without a headset says where their hands are, so it is as long as it is
           if (i < 2 && isGraft(fit.kind) && !tracked) hand.sub(seat).multiplyScalar(REACH).add(seat)
           if (stands()) { odds.current.gait.foot(side > 0 ? 1 : 0, how(), seat, yawIn(b.quaternion), odds.current.floor, long.upper + long.fore, performance.now() / 1000, hand); turn.copy(b.quaternion) }
@@ -603,6 +603,7 @@ function handShape(side: -1 | 1) {
   shape = mergeGeometries([
     put(new SphereGeometry(0.085, 16, 12), [0, 0, 0], [0, 0, 0], [1, 0.6, 1]),
     ...[-0.045, 0, 0.045].map(x => put(new CapsuleGeometry(0.022, 0.07, 4, 8), [x, 0, -0.1], [Math.PI / 2, 0, 0])),
-    put(new CapsuleGeometry(0.022, 0.05, 4, 8), [-side * 0.085, 0, -0.03], [Math.PI / 2, 0, side * 0.6]),
+    // Out of the inside edge of the palm, and then forwards: the end of it is nearer the other hand than the root of it is
+    put(new CapsuleGeometry(0.023, 0.06, 4, 8), [-side * 0.094, -0.006, -0.03], [Math.PI / 2, 0, -side * 0.72]),
   ]); madeHands.set(side, shape); return shape
 }

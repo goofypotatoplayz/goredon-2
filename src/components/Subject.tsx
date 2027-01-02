@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { ConeGeometry, Euler, Group, InstancedMesh, MathUtils, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import { BufferAttribute, type BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, Euler, Group, InstancedMesh, MathUtils, Matrix4, MeshStandardMaterial, Quaternion, TubeGeometry, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { sparks } from '@/lib/burstsOf'
 import { PLANS } from '@/lib/beastShapes'
 import { BEASTS } from '@/lib/beasts'
@@ -9,12 +10,12 @@ import { firstPersonOnly } from '@/lib/filming'
 import { from, playChainsawSound, playPistonStepSound, playTalonSound } from '@/lib/gameSounds'
 import { mallRun } from '@/lib/mallRun'
 import { vrMultiplayer, type NetworkPlayer } from '@/lib/multiplayer'
-import { bend, footAt, LIVE, scuttleAt } from '@/lib/runner'
+import { bend, footAt, LIVE, scuttleAt, slung } from '@/lib/runner'
 import { CHAIN, HIP, SHIN, THIGH, toothAt } from '@/lib/subject'
 import { FEEL } from '@/lib/tuning'
 import { NameTag } from './NameTag'
 import { OpenWound } from './OpenWound'
-import { ClawHand, grown, HALF_TURN, Limb, MonsterHead, MonsterTrunk, Piece, stretch, wristOf } from './TheMonster'
+import { ClawHand, grown, HALF_TURN, Limb, MonsterHead, MonsterTrunk, Piece, stretch, wear, wristOf } from './TheMonster'
 
 /** How SUBJECT-09 is drawn, which is mostly a matter of where its legs are (src/lib/runner.ts says when, src/lib/subject.ts what they are made of). */
 const nothing = () => {}
@@ -59,6 +60,19 @@ function plant(leg: Leg, hip: Vector3, sole: Vector3, turn: Quaternion, towards:
 }
 /** It stands up straight. Its eyes are wherever somebody's really are, so its rams run out, or in, until there is no bend left in either knee. */
 const tall = (hip: number, ground: number) => MathUtils.clamp((hip - ground - ANKLE * K) / ((THIGH + SHIN) * K), 0.62, 1.4)
+/** A metre of neck: gristle and wire wound round each other, thickest at both ends. It is stretched between its head and the rest of it, whatever they are doing. */
+let gullet: [BufferGeometry, BufferGeometry] | null = null
+function Neck() {
+  const [meat, wires] = gullet ??= (() => {
+    const paint = (g: BufferGeometry, colour: (y: number) => [number, number, number]) => { const at = g.attributes.position, out = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) out.set(colour(at.getY(i)), i * 3); g.setAttribute('color', new BufferAttribute(out, 3)); return g }
+    const tube = new CylinderGeometry(0.062, 0.074, 1, 12, 14, true), at = tube.attributes.position
+    for (let i = 0; i < at.count; i++) { const y = at.getY(i), a = Math.atan2(at.getZ(i), at.getX(i)), k = 1 - 0.26 * Math.cos(y * Math.PI) ** 2 + 0.09 * Math.sin(a * 5 + y * 15) + 0.05 * Math.sin(y * 62); at.setX(i, at.getX(i) * k); at.setZ(i, at.getZ(i) * k) } tube.computeVertexNormals()
+    const inks: [number, number, number][] = [[0.05, 0.05, 0.055], [0.3, 0.03, 0.025], [0.07, 0.075, 0.08], [0.2, 0.13, 0.03], [0.045, 0.045, 0.05]]
+    const cords = inks.map((ink, n) => paint(new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 7 }, (_, i) => { const y = i / 6 - 0.5, a = n / inks.length * Math.PI * 2 + y * 3.4, r = 0.066 - 0.014 * Math.cos(y * Math.PI) + 0.008 * Math.sin(n * 2.3 + i); return new Vector3(Math.cos(a) * r, y, Math.sin(a) * r) })), 18, 0.0095 + n % 3 * 0.002, 5), () => ink))
+    return [paint(tube, y => { const d = 0.34 + 0.12 * Math.abs(y); return [d, d * 0.9, d * 0.84] }), mergeGeometries(cords)!] as [BufferGeometry, BufferGeometry]
+  })()
+  return <><mesh geometry={meat} material={wear('pallor')} castShadow raycast={nothing} dispose={null} /><mesh geometry={wires} material={wear('plain')} raycast={nothing} dispose={null} /></>
+}
 /** Under a ceiling: how much lower than its own eyes the rest of the world sees it hang, and how far over its eyes the ceiling is. Otherwise its head is in it. */
 const HANGS = 0.42, OVERHEAD = 0.05
 /** Metres to a whole stride of it: two steps running, or all four of them coming down once */
@@ -66,7 +80,7 @@ const STRIDE = () => FEEL.subject.stride * 2, SCUTTLE = 1.05
 
 /** Whoever is SUBJECT-09, as everybody else sees them. Everything is worked out as big as it really is, and made smaller all at once. */
 export function SubjectBody({ player, players, own, as, tag, shrunk, floor }: { player: NetworkPlayer; players: ReadonlyMap<string, NetworkPlayer>; own: boolean; as?: 'subject09'; tag?: string; shrunk: number; floor: (at: Vector3) => number }) {
-  const plan = PLANS.subject09, root = useRef<Group>(null), head = useRef<Group>(null), trunk = useRef<Group>(null), uppers = useRef<Array<Group | null>>([]), fores = useRef<Array<Group | null>>([]), elbows = useRef<Array<Group | null>>([]), hands = useRef<Array<Group | null>>([]), [legs] = useState(newLegs), /** Where the saw was, once somebody has had it off */ stub = useRef({ on: false, at: new Vector3() })
+  const plan = PLANS.subject09, root = useRef<Group>(null), head = useRef<Group>(null), trunk = useRef<Group>(null), neck = useRef<Group>(null), uppers = useRef<Array<Group | null>>([]), fores = useRef<Array<Group | null>>([]), elbows = useRef<Array<Group | null>>([]), hands = useRef<Array<Group | null>>([]), [legs] = useState(newLegs), /** Where the saw was, once somebody has had it off */ stub = useRef({ on: false, at: new Vector3() })
   const s = useRef({ placed: false, stride: 0, speed: 0, foot: 0, loud: 0, low: 0, tilt: 0, over: 0, heading: 0, long: 1, saw: 0, roared: 0, air: 0, curl: [[0, 0, 0], [0, 0, 0]] as [Curl, Curl], planted: [0, 0] }).current
   const v = useMemo(() => ({ at: new Vector3(), last: new Vector3(), a: new Vector3(), b: new Vector3(), c: new Vector3(), wrist: new Vector3(), along: new Vector3(), middle: new Vector3(), feet: new Vector3(), hip: new Vector3(), way: new Vector3(), turn: new Quaternion(), yaw: new Quaternion(), flat: new Quaternion(), under: new Quaternion(), lie: new Quaternion(), sole: new Quaternion(), look: new Euler(), foot: { ahead: 0, up: 0, tip: 0 }, grip: [new Vector3(), new Vector3()] as [Vector3, Vector3] }), [])
   useEffect(() => { if (own) return; mallRun.grips.set(player.id, v.grip); return () => { if (mallRun.grips.get(player.id) === v.grip) mallRun.grips.delete(player.id) } }, [own, player.id, v])
@@ -91,9 +105,12 @@ export function SubjectBody({ player, players, own, as, tag, shrunk, floor }: { 
     // Across a ceiling it goes the way it is going, whatever it is looking at. Its head comes round on its own.
     if (s.over > 0.002) { const gx = h.position.x - v.last.x, gz = h.position.z - v.last.z; if (crawl !== 3 && s.over < 0.05 || !s.placed) s.heading = yaw; else if (gx * gx + gz * gz > 0.0004) s.heading += Math.atan2(Math.sin(Math.atan2(-gx, -gz) - s.heading), Math.cos(Math.atan2(-gx, -gz) - s.heading)) * Math.min(1, delta * 9); v.flat.slerp(v.under.setFromAxisAngle(UP, s.heading).multiply(v.sole.set(0, 0, 1, 0)), s.over) } else s.heading = yaw
     if (root.current) root.current.position.y = -HANGS * s.over
-    v.middle.set(shiver * 0.6, -0.17, 0.44).multiplyScalar(K).applyQuaternion(v.flat).add(h.position); const high = MathUtils.lerp(MathUtils.clamp(v.middle.y - ground, 0.36 * K, 0.66 * K), 0.46 * K, Math.max(s.tilt, s.over)); if (s.tilt < 0.5 && s.over < 0.5) v.middle.y = MathUtils.lerp(ground + high, v.middle.y, Math.max(s.tilt, s.over) * 2); if (s.over > 0.002) v.middle.y = MathUtils.lerp(v.middle.y, h.position.y + OVERHEAD + HANGS - high, s.over)
+    v.middle.set(shiver * 0.6, -0.17, 0.44).multiplyScalar(K).applyQuaternion(v.flat).add(h.position); const hung = slung(v.middle.y, ground, K), high = MathUtils.lerp(MathUtils.clamp(hung - ground, 0.36 * K, 0.72 * K), 0.46 * K, Math.max(s.tilt, s.over)); if (s.tilt < 0.5 && s.over < 0.5) v.middle.y = MathUtils.lerp(hung, v.middle.y, Math.max(s.tilt, s.over) * 2); if (s.over > 0.002) v.middle.y = MathUtils.lerp(v.middle.y, h.position.y + OVERHEAD + HANGS - high, s.over)
     v.lie.copy(v.flat).multiply(v.sole.setFromEuler(v.look.set(-Math.PI / 2 + 0.16, Math.sin(s.stride * Math.PI * 4) * 0.12, Math.sin(s.stride * Math.PI * 2 + 1) * 0.16 + shiver * 2, 'XYZ')))
     b.position.lerpVectors(v.a, v.middle, s.low); b.quaternion.copy(v.turn).slerp(v.lie, s.low)
+    // And whatever it is doing, there is a neck between the two of them, as long as it needs to be
+    v.a.set(0, -0.1, 0.06).multiplyScalar(K).applyQuaternion(h.quaternion).add(h.position); v.b.set(0, 0.2, 0.01).multiplyScalar(K).applyQuaternion(b.quaternion).add(b.position); const reachy = v.a.distanceTo(v.b) / K
+    stretch(neck.current, v.b, v.a, v.along, K * MathUtils.clamp(1.25 - reachy * 0.45, 0.72, 1.1))
     const airborne = !crawl && h.position.y - ground > (plan.hang.down - HIP.y + THIGH + SHIN) * K + 0.3; s.air = MathUtils.damp(s.air, airborne ? 1 : 0, 14, delta)
     SIDES.forEach((side, i) => {
       // ---- Legs
@@ -133,6 +150,7 @@ export function SubjectBody({ player, players, own, as, tag, shrunk, floor }: { 
   return <group ref={root} name="the-monster">
     <group ref={head}><group rotation={[0, Math.PI, 0]} position={[0, 0, 0.09]}><MonsterHead beast="subject09" loud={() => s.loud} /></group>{tag && !own && <group position={[0, 0.5 * K, 0]} scale={1 / shrunk}><NameTag name={tag} /></group>}</group>
     <group ref={trunk}><group quaternion={HALF_TURN}><MonsterTrunk beast="subject09" /></group></group>
+    <group ref={neck}><Neck /></group>
     <Legs legs={legs} />
     <OpenWound at={(seat, way) => { const b = trunk.current; if (!stub.current.on || !b || !root.current?.visible) return false; seat.copy(stub.current.at); way.set(1, -0.1, 0).applyQuaternion(b.quaternion); return true }} ground={{ contact: () => null, floor: at => floor(at) / shrunk }} radius={0.1 * K} size={K} shrunk={shrunk} />
     {SIDES.map((side, i) => <group key={side}>

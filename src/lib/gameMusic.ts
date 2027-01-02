@@ -11,6 +11,8 @@ const TRACKS: Record<GameMap, Song | null> = {
   /** The only thing there is to hear between one round and the next */
   lastcall: { src: '/audio/last-call-ambience.mp3', volume: 0.6 },
   mall: null,
+  /** There is only the wind */
+  clouds: null,
   sandbox: { src: '/audio/synth-kobra.mp3', volume: 0.34 },
   /** An empty head, to have on while other people are being trodden on. Not to be heard from inside anybody: see `hushMusic`. */
   colossal: { src: '/audio/brain-empty.mp3', volume: 0.42 },

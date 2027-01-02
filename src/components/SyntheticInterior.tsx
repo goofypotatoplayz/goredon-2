@@ -5,12 +5,12 @@ import { fleshy } from '@/lib/fleshShader'
 import { bloodColour } from '@/lib/fleshTone'
 import { Rope } from './Rope'
 
-/** The supplied picture, as it was supplied, wet and with the light catching its folds. For anybody who would rather be blue, only its folds are kept. */
+/** No varnish over the top of it: that is every lamp in the room worked out twice, for a shine the meat has already. The supplied picture, as it was supplied, wet and with the light catching its folds. For anybody who would rather be blue, only its folds are kept. */
 export function FleshMaterial({ attach, wet = false }: { attach?: string; wet?: boolean }) {
   const texture = useTexture(interiorImage, t => { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4 })
-  if (bloodColour === 'red') return <meshPhysicalMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.2 : 1.4} color={wet ? '#d9a59a' : '#e8bdb0'} roughness={wet ? 0.24 : 0.5} clearcoat={wet ? 0.85 : 0.2} clearcoatRoughness={0.16} emissive="#2a0503" emissiveIntensity={0.35} onBeforeCompile={shader => fleshy(shader, { grain: 0.35, fat: 0.8, veins: 0.5, bump: 0.6 })} customProgramCacheKey={() => 'flesh'} />
+  if (bloodColour === 'red') return <meshStandardMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.2 : 1.4} color={wet ? '#d9a59a' : '#e8bdb0'} roughness={wet ? 0.17 : 0.46} emissive="#2a0503" emissiveIntensity={0.35} onBeforeCompile={shader => fleshy(shader, { grain: 0.35, fat: 0.8, veins: 0.5, bump: 0.6 })} customProgramCacheKey={() => 'flesh'} />
   const [deep, pale] = wet ? ['0.012, 0.014, 0.1', '0.16, 0.34, 0.72'] : ['0.014, 0.03, 0.17', '0.2, 0.56, 0.92']
-  return <meshPhysicalMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.6 : 1.7} roughness={wet ? 0.2 : 0.46} clearcoat={wet ? 0.9 : 0.25} clearcoatRoughness={0.14} emissive="#050c3a" emissiveIntensity={0.4} onBeforeCompile={shader => {
+  return <meshStandardMaterial attach={attach} map={texture} bumpMap={texture} bumpScale={wet ? 2.6 : 1.7} roughness={wet ? 0.15 : 0.42} emissive="#050c3a" emissiveIntensity={0.4} onBeforeCompile={shader => {
     // What was dark in the picture is muscle, what was light is whatever was holding it on, and there is something purple in between
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>

@@ -16,6 +16,8 @@ interface Page { pen: CanvasRenderingContext2D; map: CanvasTexture; dirty: boole
 const pages: Partial<Record<Sheet, Page | null>> = {}, scale = { value: 1 }
 const page = (sheet: Sheet): Page | null => pages[sheet] ??= (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = SIZE; const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.flipY = false; map.anisotropy = 4; return { pen: c.getContext('2d')!, map, dirty: false, wet: 0 } })()
 const BLUES = ['rgba(8,44,190,', 'rgba(14,82,235,', 'rgba(4,20,104,', 'rgba(46,130,255,'] as const
+/** How many times its real size the room is being drawn at, for anything else that has to stick to its surfaces. */
+export const roomScale = scale
 export const stains = {
   since: 0, aged: 0,
   /** A splat with that much of it, there. Room metres. `aim` is which way it was going when it got there. */

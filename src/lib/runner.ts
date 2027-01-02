@@ -174,6 +174,16 @@ export function scuttleAt(limb: 0 | 1 | 2 | 3, phase: number, time: number, spee
   const twitch = Math.sin(time * 31 + limb * 2.1) * Math.sin(time * 7.3 + limb * 4) > 0.72 ? Math.sin(time * 140 + limb) * 0.05 : 0
   return out.set(side * (front ? 0.62 : 0.72) + twitch, up * (0.1 + 0.26 * going) + Math.abs(twitch), (front ? -0.62 : 0.46) - swing * 0.32 * going + twitch * 0.6)
 }
+/**
+ * How high the middle of it is on all fours. It keeps itself near the floor, because that is where its legs reach to, but never so
+ * near that it comes away from its own head: off a ledge, or half way through a jump, the whole of it goes up together.
+ * `hung` is where its neck would like it, and `ground` is what is under it. In multiples of its own size.
+ */
+export const NECK_GIVES = 0.1
+export function slung(hung: number, ground: number, size: number) {
+  const give = NECK_GIVES * size
+  return Math.min(hung + give, Math.max(hung - give, Math.min(ground + 0.66 * size, Math.max(ground + 0.36 * size, hung))))
+}
 /** Where a knee, or an elbow, is, between two ends that are not going to move: bent `towards` whichever way it bends */
 export function bend(a: Vector3, b: Vector3, upper: number, lower: number, towards: Vector3, out: Vector3): Vector3 {
   const way = at.copy(b).sub(a), long = Math.max(0.001, Math.min(way.length(), (upper + lower) * 0.999)); way.normalize()

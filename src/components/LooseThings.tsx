@@ -69,7 +69,7 @@ const chestOf = (id: string) => (shapes => shapes?.find(p => p.part === 'chest')
  * can get to how it is really done. On a flat screen it is F, for whatever is in the middle of the view.
  */
 export function LooseThings({ active, limbsOnly = false, map, ground, controllers, blocked, grabbing }: { active: boolean; /** Hands and F are for something else here, and arms and heads are all there is of this. Nobody is carried about. */ limbsOnly?: boolean; map: NetworkPlayer['map']; ground: Ground; controllers: Group[]; /** A hand with something else in it already */ blocked: (index: number) => boolean; /** F, once */ grabbing: () => boolean }) {
-  const revision = useSyncExternalStore(loose.subscribe, () => loose.revision, () => 0), gl = useThree(s => s.gl), upstairs = map === 'cargo', bare = limbsOnly || map === 'ship' || map.startsWith('challenge-')
+  const revision = useSyncExternalStore(loose.subscribe, () => loose.revision, () => 0), gl = useThree(s => s.gl), upstairs = map === 'cargo', bare = limbsOnly || map === 'ship' || map === 'clouds' || map.startsWith('challenge-')
   const s = useRef({ place: '', shut: [false, false], told: [0, 0], vr: false, seen: [false, false], near: [null, null] as [string | null, string | null], last: [new Vector3(), new Vector3()], going: [new Vector3(), new Vector3()], thuds: 0, walked: 0, /** Milliseconds: when the spare arms downstairs are next looked at */ stocked: 0 }), v = useMemo(() => ({ eye: new Vector3(), turn: new Quaternion(), aim: new Vector3(), at: [new Vector3(), new Vector3()], turns: [new Quaternion(), new Quaternion()], w: new Vector3() }), [])
   // What everybody else has been doing
   useEffect(() => {
