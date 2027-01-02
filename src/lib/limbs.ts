@@ -187,8 +187,14 @@ class Limbs {
   has(side: 0 | 1) { return !!this.arms[side] && !isTorn(this.bare, ARM_NAMES[side]) }
   /** Wearing something with a trigger, or being a hand on the floor: on a flat screen that click is spoken for, and it is not a punch */
   get armed() { return this.here && (!!this.crawl || this.arms.some(s => s && s !== 'own' && s.kind !== 'arm' && s.kind !== 'wing')) }
-  /** Canvas in that shoulder, and nothing wrong with it */
-  sails(side: 0 | 1) { const s = this.arms[side]; return this.here && !!s && s !== 'own' && s.kind === 'wing' && !this.slack[side] }
+  /** Both triggers, and they are wings. Either grip, and they are only hands again. */
+  jets = false
+  /** Holding them down while they are: that is a good deal of noise, and a good deal of speed */
+  burning = false
+  /** One of those in that shoulder, and nothing wrong with it, whether it is open or not */
+  wears(side: 0 | 1) { const s = this.arms[side]; return this.here && !!s && s !== 'own' && s.kind === 'wing' && !this.slack[side] }
+  /** And open, so that there is something to fly on */
+  sails(side: 0 | 1) { return this.jets && this.wears(side) }
   /** One in each, which is how many it takes */
   get winged() { return this.sails(0) && this.sails(1) && !this.out && !this.outUntil }
   /** On a flat screen, how far out they are being held, 0 to 1, and what the mouse is asking of them (src/lib/cloudWings.ts) */
@@ -223,7 +229,7 @@ class Limbs {
     return { arms: this.arms.map(codeOf) as LimbNews['arms'], ...(cuts.some(c => c) && { cuts: cuts as LimbNews['cuts'] }), ...(this.head && { head: this.head.id, look: [round(look.x), round(look.y), round(look.z), round(look.w)] as Quad }), ...(this.back && { back: true as const }), ...(this.crawl && { crawl: this.crawl }), ...(this.on && { on: this.on }), ...(this.walks && { legs: this.runner.crawl + 1 }), ...pulls(this.slack) }
   }
   /** Everything of their own, back where it belongs */
-  whole() { this.arms = ['own', 'own', null, null]; this.lost[0] = this.lost[1] = null; this.head = null; this.back = false; this.crawl = null; this.on = 0; this.up = false; this.runner.reset(); this.slack.fill(null); this.fresh.clear(); this.level(); this.changed() }
+  whole() { this.arms = ['own', 'own', null, null]; this.lost[0] = this.lost[1] = null; this.head = null; this.back = false; this.crawl = null; this.on = 0; this.jets = this.burning = false; this.up = false; this.runner.reset(); this.slack.fill(null); this.fresh.clear(); this.level(); this.changed() }
   level() { this.away.set(0, 0, 0); this.neck.identity(); this.turned = false; this.yaw = null }
 }
 export const limbs = new Limbs()

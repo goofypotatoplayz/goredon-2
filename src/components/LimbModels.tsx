@@ -6,7 +6,7 @@ import { from, playChainsawSound } from '@/lib/gameSounds'
 import { isGraft, isSpoils, lengthOf, limbs, LONG, SHORT, type Graft, type LimbKind, type Spoils } from '@/lib/limbs'
 import { loose } from '@/lib/loose'
 import { vrMultiplayer } from '@/lib/multiplayer'
-import { sideOfWing, wingCloth, wingShape, wingWood } from '@/lib/wingKit'
+import { flameShape, flameStuff, NOZZLE, sideOfWing, wingGrey, wingShape, wingSteel } from '@/lib/wingKit'
 import { SeveredHead } from './SeveredHead'
 import { either } from '@/lib/fleshTone'
 import { whose } from '@/lib/whose'
@@ -128,13 +128,29 @@ function Hand({ colour, step }: { colour: string; step?: () => number | null }) 
     <group position={[0.058, 0, 0.005]} ref={node => { fingers.current[3] = node }}><mesh position={[0.018, 0, 0.022]} rotation={[Math.PI / 2, 0, -0.7]} raycast={nothing}><capsuleGeometry args={[0.02, 0.042, 4, 8]} />{skin}</mesh></group>
   </group>
 }
-/** Canvas on poles. `side` is which shoulder it is made for; either will take it. */
-const Canvas = ({ part, side }: { part: 'inner' | 'outer'; side: number }) => { const shape = wingShape(part, -side); return <><mesh geometry={shape.poles} material={wingWood} raycast={nothing} dispose={null} /><mesh geometry={shape.sail} material={wingCloth} raycast={nothing} dispose={null} /></> }
-function Upper({ kind, colour, side = -1 }: { kind: LimbKind; colour: string; side?: number }) {
-  if (kind === 'wing') return <Canvas part="inner" side={side} />
+/** Robot arm, in plain grey, until it is told otherwise: then the back of it opens up, and the plates slide out from under each other. `side` is which shoulder it is made for; either will take it. */
+function Steel({ part, side, open }: { part: 'inner' | 'outer'; side: number; open?: () => number }) {
+  const shape = wingShape(part, -side), plates = useRef<Group>(null), hand = useRef<Group>(null), jet = useRef<Group>(null), x = useRef({ k: open ? 0 : 1, heat: 0 }), skin = <meshStandardMaterial color={wingGrey} roughness={0.5} metalness={0.45} />
+  // 0 is shut, 1 is open, and anything over that is with the jets lit
+  useFrame(({ clock }, delta) => {
+    const s = x.current, want = open ? open() : 1; s.k = MathUtils.damp(s.k, Math.min(1, want), want ? 9 : 12, delta); s.heat = MathUtils.damp(s.heat, want > 1 ? 1 : want ? 0.25 : 0, 8, delta); const k = s.k, n = plates.current
+    // Out along the arm first, and then out of the back of it
+    if (n) { n.visible = k > 0.02; const long = MathUtils.smoothstep(k, 0, 0.55), wide = MathUtils.smoothstep(k, 0.3, 1), over = Math.sin(k * Math.PI) * 0.35; n.scale.set(0.04 + wide * 0.96, 0.4 + wide * 0.6, (part === 'outer' ? 0.16 : 0.7) + long * (part === 'outer' ? 0.84 : 0.3)); n.rotation.z = over * -side }
+    if (hand.current) hand.current.scale.setScalar(Math.max(0.001, 1 - k * 0.55))
+    if (jet.current) { jet.current.visible = k > 0.6 && s.heat > 0.02; const lick = 0.75 + Math.sin(clock.elapsedTime * 61) * 0.14 + Math.random() * 0.2; jet.current.scale.set((0.25 + s.heat * 1.15) * lick, 0.5 + s.heat * 0.6, 0.5 + s.heat * 0.6) }
+  })
+  return <>
+    {part === 'inner' ? <mesh position={[0, 0, UPPER / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow raycast={nothing}><cylinderGeometry args={[0.07, 0.082, UPPER, 14]} />{skin}</mesh>
+      : <><mesh raycast={nothing}><sphereGeometry args={[0.078, 12, 10]} /><meshStandardMaterial color="#53605e" metalness={0.7} roughness={0.5} /></mesh><mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]} castShadow raycast={nothing}><cylinderGeometry args={[0.055, 0.068, 0.24, 14]} />{skin}</mesh><group ref={hand}><Hand colour={wingGrey} /></group></>}
+    <group ref={plates} visible={!open}><mesh geometry={shape} material={wingSteel} raycast={nothing} dispose={null} />
+      {part === 'outer' && <group ref={jet} position={[NOZZLE.x * -side, NOZZLE.y, NOZZLE.z]} rotation={[0, side > 0 ? Math.PI : 0, 0]} visible={false}><mesh geometry={flameShape.wide} material={flameStuff.wide} renderOrder={6} raycast={nothing} dispose={null} /><mesh geometry={flameShape.thin} material={flameStuff.thin} renderOrder={7} raycast={nothing} dispose={null} /></group>}</group>
+  </>
+}
+function Upper({ kind, colour, side = -1, open }: { kind: LimbKind; colour: string; side?: number; open?: () => number }) {
+  if (kind === 'wing') return <Steel part="inner" side={side} open={open} />
   return isGraft(kind) ? <Flesh kind={kind} of="upper" colour={colour} /> : isSpoils(kind) ? <Iron kind={kind} of="sleeve" /> : <mesh position={[0, 0, UPPER / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow raycast={nothing}><cylinderGeometry args={[0.07, 0.082, UPPER, 14]} /><meshStandardMaterial color={colour} roughness={0.42} metalness={0.2} /></mesh>
 }
-function Fore({ kind, colour, working, step, side = -1 }: { kind: LimbKind; colour: string; side?: number; working?: () => boolean; step?: () => number | null }) {
+function Fore({ kind, colour, working, step, side = -1, open }: { kind: LimbKind; colour: string; side?: number; open?: () => number; working?: () => boolean; step?: () => number | null }) {
   const moves = useRef<Group>(null), kicked = useRef(0)
   useFrame((_, delta) => {
     const n = moves.current; if (!n) return; const on = !!working?.()
@@ -142,7 +158,7 @@ function Fore({ kind, colour, working, step, side = -1 }: { kind: LimbKind; colo
     // Shut, racked, reeled in, or drawn back for another go
     else { kicked.current = MathUtils.damp(kicked.current, on ? 1 : 0, on ? 30 : 7, delta); const k = kicked.current; if (kind === 'claw') n.scale.set(1 - k * 0.45, 1 - k * 0.45, 1); else if (kind === 'shotgun') n.position.z = -k * 0.07; else if (kind === 'hook') n.position.z = k * 0.14; else n.rotation.x = -k * 0.5 }
   })
-  if (kind === 'wing') return <Canvas part="outer" side={side} />
+  if (kind === 'wing') return <Steel part="outer" side={side} open={open} />
   if (isGraft(kind)) return <Flesh kind={kind} of="fore" colour={colour} />
   if (isSpoils(kind)) return <><Iron kind={kind} of="fore" /><group ref={moves}><Iron kind={kind} of="moves" /></group></>
   return <><mesh raycast={nothing}><sphereGeometry args={[0.078, 12, 10]} /><meshStandardMaterial color="#53605e" metalness={0.7} roughness={0.5} /></mesh>
@@ -153,7 +169,7 @@ function Fore({ kind, colour, working, step, side = -1 }: { kind: LimbKind; colo
 export function LimbModel({ kind, colour, working, step, side }: { kind: LimbKind; colour: string; side?: number; working?: () => boolean; step?: () => number | null }) {
   const { upper } = lengthOf(kind)
   return <group position={[0, 0, -upper]}>
-    <SocketCap radius={0.08} colour={isSpoils(kind) || kind === 'wing' ? '#35332f' : colour} metal={isSpoils(kind)} />
+    <SocketCap radius={0.08} colour={isSpoils(kind) ? '#35332f' : kind === 'wing' ? wingGrey : colour} metal={isSpoils(kind)} />
     <Upper kind={kind} colour={colour} side={side} /><group position={[0, 0, upper]} rotation={[kind === 'arm' ? 0.14 : isGraft(kind) ? 0.3 : 0, 0, 0]}><Fore kind={kind} colour={colour} working={working} step={step} side={side} /></group>
   </group>
 }
@@ -188,8 +204,8 @@ export type Fitting = (seat: Vector3, hand: Vector3, turn: Quaternion) => boolea
 export function FittedArm({ cut: code, grip, ...rest }: Fitted & { /** The very one it was, if it was one */ cut?: string; grip?: () => number }) {
   const cut = whose(code); return cut ? <CutFitted cut={cut} grip={grip} {...rest} meanwhile={<AnyArm {...rest} />} /> : <AnyArm {...rest} />
 }
-interface Fitted { kind: LimbKind; /** -1 for a left shoulder and 1 for a right, for anything that hangs differently off each */ side?: number; colour: string; at: Fitting; working?: () => boolean; /** Nothing to be seen of what it was joined on with: it goes straight in */ bare?: boolean; /** Where the middle of it goes, for one that is being stood on. Says no when it is not. */ knee?: (seat: Vector3, hand: Vector3, out: Vector3) => boolean }
-function AnyArm({ kind, colour, at, working, bare = false, knee, side }: Fitted) {
+interface Fitted { kind: LimbKind; /** For a wing: 0 for shut, 1 for open, and 2 for open with the jets lit */ open?: () => number; /** -1 for a left shoulder and 1 for a right, for anything that hangs differently off each */ side?: number; colour: string; at: Fitting; working?: () => boolean; /** Nothing to be seen of what it was joined on with: it goes straight in */ bare?: boolean; /** Where the middle of it goes, for one that is being stood on. Says no when it is not. */ knee?: (seat: Vector3, hand: Vector3, out: Vector3) => boolean }
+function AnyArm({ kind, colour, at, working, bare = false, knee, side, open }: Fitted) {
   const long = lengthOf(kind), root = useRef<Group>(null), upper = useRef<Group>(null), fore = useRef<Group>(null), roared = useRef(0), v = useMemo(() => ({ seat: new Vector3(), hand: new Vector3(), elbow: new Vector3(), up: new Vector3(), turn: new Quaternion() }), [])
   useFrame(({ clock }) => {
     if (!root.current || !upper.current || !fore.current) return
@@ -197,11 +213,12 @@ function AnyArm({ kind, colour, at, working, bare = false, knee, side }: Fitted)
     // Down and out, the way an elbow goes
     v.up.set(0, 1, 0).applyQuaternion(v.turn); if (!knee?.(v.seat, v.hand, v.elbow)) v.elbow.copy(v.seat).lerp(v.hand, 0.5).add(LEAN.set(0, -0.12, 0).multiplyScalar(MathUtils.clamp(1.4 - v.seat.distanceTo(v.hand), 0.2, 1)))
     // A wing is one long pole. It folds as the hand comes in, and it is never let hang like an arm is.
-    if (kind === 'wing') v.elbow.copy(v.seat).lerp(v.hand, 0.46).addScaledVector(v.up, 0.05 * MathUtils.clamp(1.3 - v.seat.distanceTo(v.hand), 0, 1))
+    if (kind === 'wing' && open?.()) v.elbow.copy(v.seat).lerp(v.hand, 0.46).addScaledVector(v.up, 0.05 * MathUtils.clamp(1.3 - v.seat.distanceTo(v.hand), 0, 1))
     along(upper.current, v.seat, v.elbow, v.up, long.upper); along(fore.current, v.elbow, v.hand, v.up, long.fore - 0.06)
     if (kind === 'saw' && working?.() && clock.elapsedTime - roared.current > 0.25) { roared.current = clock.elapsedTime; from(v.hand, near => playChainsawSound(near * 0.6), 30) }
   })
-  return <group ref={root} name={`fitted-${kind}`} visible={false}><group ref={upper}>{!bare && <SocketCap radius={0.088} colour={isSpoils(kind) || kind === 'wing' ? '#35332f' : colour} metal={isSpoils(kind)} />}<Upper kind={kind} colour={colour} side={side} /></group><group ref={fore}><Fore kind={kind} colour={colour} working={working} side={side} /></group></group>
+  const shut = open ?? (() => 0)
+  return <group ref={root} name={`fitted-${kind}`} visible={false}><group ref={upper}>{!bare && <SocketCap radius={0.088} colour={isSpoils(kind) ? '#35332f' : kind === 'wing' ? wingGrey : colour} metal={isSpoils(kind)} />}<Upper kind={kind} colour={colour} side={side} open={shut} /></group><group ref={fore}><Fore kind={kind} colour={colour} working={working} side={side} open={shut} /></group></group>
 }
 /** A cap on whatever is left, which goes wherever it is told and faces that way */
 export function OpenSocket({ radius, colour, at, children }: { radius: number; colour: string; at: (seat: Vector3, way: Vector3) => boolean; children?: ReactNode }) {

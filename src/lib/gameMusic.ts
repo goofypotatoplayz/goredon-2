@@ -4,14 +4,13 @@ import { loadSample } from './samples'
 import { stretchCrack } from './shipGroan'
 
 type Song = { src: string; volume: number }
-/** The cargo ship has no tune. It groans, and that comes from `groan` below. */
+/** Tunes, where there are any. Maps without one are left quiet, all but the cargo ship, which groans, and that comes from `groan` below. */
 const TRACKS: Record<GameMap, Song | null> = {
-  ship: { src: '/audio/ship-ambient.mp3', volume: 0.55 },
+  ship: null,
   cargo: null,
-  /** The only thing there is to hear between one round and the next */
-  lastcall: { src: '/audio/last-call-ambience.mp3', volume: 0.6 },
+  lastcall: null,
   mall: null,
-  /** There is only the wind */
+  /** There is only the wind, which is not music (lib/airs.ts) */
   clouds: null,
   sandbox: { src: '/audio/synth-kobra.mp3', volume: 0.34 },
   /** An empty head, to have on while other people are being trodden on. Not to be heard from inside anybody: see `hushMusic`. */
@@ -65,11 +64,7 @@ function drawGroan(ctx: AudioContext) {
     return buffer
   })
 }
-/** Somewhere with nothing in it to groan: the beach shop, where people wait for a hunt */
-let outdoors = false
-export const groanLevel = () => muted || outdoors ? 0 : GROAN_VOLUME * duck
-/** Whoever is out of earshot of it hears none of it, however long it has been going */
-export function setOutdoors(value: boolean) { if (outdoors !== value) { outdoors = value; setVolume() } }
+export const groanLevel = () => muted ? 0 : GROAN_VOLUME * duck
 function startGroan() {
   const ctx = getAudio()
   if (!ctx || groan) return
@@ -121,11 +116,11 @@ export function stopMusic() {
 /** Loop the track for a map. Safe to call repeatedly: a track already playing is left alone. */
 export function playMusic(map: GameMap) {
   const song = TRACKS[map]
-  if (current === map && (song ? player && !player.paused : groan)) return
+  if (current === map && (song ? player && !player.paused : groan || map !== 'cargo')) return
   if (current !== map) { stopMusic(); hush = 1 }
   const changed = current !== map
   current = map
-  if (!song) { startGroan(); return }
+  if (!song) { if (map === 'cargo') startGroan(); return }
   player ??= new Audio()
   if (changed || !player.src) { player.src = song.src; player.volume = 0 }
   player.loop = true

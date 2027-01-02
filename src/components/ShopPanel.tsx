@@ -2,6 +2,7 @@ import { useBelt } from '@/hooks/useBeltItems'
 import { isWorn, type Cosmetic, type GearId, type Outfit, type Owned, type ShopAction } from '@/lib/cosmetics'
 import { dnaText } from '@/lib/owner'
 import survivorImage from '@/assets/shop/survivor.png'
+import rotImage from '@/assets/shop/rot.png'
 import { COSMETICS, SHOP, type ShopEntry, type ShopType } from '@/lib/shop'
 
 const TYPE_STYLE: Record<ShopType, string> = {
@@ -123,6 +124,16 @@ export function ShopPanel({ cosmeticsOnly = false, coins, owned, equipped, outfi
             </span>
             <span className="mt-1 block text-sm">BTM survivor</span>
             <span className="mt-0.5 block text-[#ffb3a6]">{owned.survivor ? (outfit === 'survivor' ? 'On you. Take it off' : 'Yours. Put it on') : 'Live through Be the Monster'}</span>
+          </button>
+        )}
+        {cosmeticsOnly && (
+          <button type="button" disabled={busy || !owned.rot} onClick={() => onAction('rot')} className="key key-warn !p-2 text-left text-xs">
+            <span className="relative block">
+              <img src={rotImage} alt="" className={`mx-auto h-20 w-20 object-contain ${owned.rot ? '' : 'opacity-40 grayscale'}`} />
+              <span className="absolute left-0 top-0 rounded bg-[var(--warn)] px-1.5 py-0.5 text-xs font-bold text-[#050505]">Trophy</span>
+            </span>
+            <span className="mt-1 block text-sm">Rot</span>
+            <span className="mt-0.5 block text-[#ffb3a6]">{owned.rot ? (outfit === 'rot' ? 'On you. Take it off' : 'Yours. Put it on') : '5 minutes alive on the cargo ship, outside the safe zone'}</span>
           </button>
         )}
       </div>

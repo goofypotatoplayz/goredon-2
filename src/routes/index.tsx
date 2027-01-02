@@ -78,6 +78,7 @@ import { fine, LITTLE, shrink, SMALL } from '@/lib/shrinkWatch'
 import { ShrinkWatch, ShrinkWatchWorks } from '@/components/ShrinkWatch'
 import { TitleScreen } from '@/components/TitleScreen'
 import { CloudsMap } from '@/components/CloudsMap'
+import { CloudFluff } from '@/components/CloudFluff'
 import { CloudsPlay } from '@/components/CloudsPlay'
 import { KeysNote } from '@/components/KeysNote'
 import { TuningPanel } from '@/components/TuningPanel'
@@ -145,6 +146,7 @@ import { Arriving } from '@/components/Arriving'
 import { ParkourChallenges } from '@/components/ParkourChallenges'
 import { CargoShip } from '@/components/CargoShip'
 import { CargoPlay } from '@/components/CargoPlay'
+import { OwnBreath, RotSample } from '@/components/SkyWear'
 import { CargoHud } from '@/components/CargoHud'
 import { MallPlay } from '@/components/MallPlay'
 import { MallHud, NoInternet, useMallHud } from '@/components/MallHud'
@@ -168,6 +170,8 @@ import { areaAt, cargoContact, cargoFloor, collideCargo, inFront, LOCKERS, overS
 import { CEILING, CLOUD_SPAWNS, cloudContact, cloudFloor, collideClouds, FALLS, lifts } from '@/lib/clouds'
 import { feather, Glider, holdOf, type Hold } from '@/lib/cloudWings'
 import { storm } from '@/lib/skyDragon'
+import { twister } from '@/lib/skyTwister'
+import { dust, dusted } from '@/lib/cloudDust'
 import { cloudGoing } from '@/lib/cloudPlay'
 import { cargoHud, cargoRun } from '@/lib/cargoRun'
 import { carts } from '@/lib/carts'
@@ -182,11 +186,12 @@ import { OwnWounds, useRuin } from '@/components/OwnWounds'
 import { Statue } from '@/components/Statue'
 import { JoiningScreen } from '@/components/JoiningScreen'
 import { FacePaint } from '@/components/FacePaint'
+import { DnaStands } from '@/components/DnaStand'
 import { FaceEasel } from '@/components/FaceEasel'
-import { easel } from '@/lib/easel'
+import { easel, LIMP } from '@/lib/easel'
 import { useMyFace } from '@/components/PaintedFace'
 import { useShipLook } from '@/hooks/useShipLook'
-import { myFace } from '@/lib/facePaint'
+import { lookCode, myFace } from '@/lib/facePaint'
 import { dressed, tryOn } from '@/lib/tryOn'
 import { OwnPet, OwnTrick, TicketConfetti } from '@/components/BusToys'
 import { DECK_STATUE } from '@/lib/statue'
@@ -265,9 +270,9 @@ function GameExperience() {
   const typeName = (value: string) => { setNameDraft(value); setNameMissing(false) }
   const rendererRef = useRef<WebGLRenderer | null>(null)
   useEffect(() => { void owner.remember() }, [])
-  const { rank, levelUp, survive, beast, chooseBeast, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, plushieEquipped, gear, bodyColor: playerColor, setBodyColor: setPlayerColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt, beltBusy, guns, purchaseItem, rewardDefeat, rewardChallenge, earn } = usePlayerInventory()
+  const { rank, levelUp, survive, rot, beast, chooseBeast, userId, authLoading, profileQuery, profile, coins, owned, equipped, outfit, plushieEquipped, gear, bodyColor: playerColor, setBodyColor: setPlayerColor, inventoryMutation, performInventoryAction, failedAction, beltItems, saveBelt, beltBusy, guns, purchaseItem, rewardDefeat, rewardChallenge, earn, post } = usePlayerInventory()
   const [neonGlow, setNeonGlow] = useState(getSavedNeonGlow)
-  const [booting, setBooting] = useState(true), [facePaintOpen, setFacePaintOpen] = useState(false)
+  const [booting, setBooting] = useState(true)
   const paint = useMyFace()
   const [neonUnlocked, setNeonUnlocked] = useState(isImpossibleBeaten)
 
@@ -371,6 +376,8 @@ function GameExperience() {
           muted={muted}
           onDefeat={rewardDefeat}
           onKill={(dna, name) => void earn(dna, `off ${name.replace('The ', 'the ')}`)}
+          wallet={profile && !authLoading ? userId ?? 'guest' : null}
+          onPost={post}
           onEarn={(dna, why, quiet) => void earn(dna, why, quiet)}
           playerColor={playerColor}
           speaking={speaking}
@@ -378,6 +385,7 @@ function GameExperience() {
           rank={rank}
           onLevel={many => void levelUp(many)}
           onSurvive={() => void survive()}
+          onRotten={() => void rot()}
           beast={beast}
           onBeast={id => void chooseBeast(id)}
           coins={profile ? coins : null}
@@ -643,9 +651,9 @@ function GameExperience() {
           )}
           {!noInternet && (watchTab === 'shop' || watchTab === 'cosmetics') && (
             <div className="mt-4 max-h-[50vh] overflow-y-auto pr-2 watch-scrollbar space-y-3">
-              {watchTab === 'cosmetics' && <button type="button" onClick={() => setFacePaintOpen(true)} className="key flex w-full items-center justify-between gap-3 !p-3 text-left">
-                <span><span className="block font-stencil text-xl leading-none">Face paint</span><span className="mt-1 block text-sm opacity-80">Draw your own. Shut, talking and screaming.</span></span>
-                <span className="shrink-0 text-sm">{paint ? 'On you' : 'Free'}</span>
+              {watchTab === 'cosmetics' && <button type="button" onClick={() => { setWatchOpen(false); easel.enter(false) }} className="key flex w-full items-center justify-between gap-3 !p-3 text-left">
+                <span><span className="block font-stencil text-xl leading-none">Face paint</span><span className="mt-1 block text-sm opacity-80">Pick one, or draw your own. Your body waits for you.</span></span>
+                <span className="shrink-0 text-sm">Free</span>
               </button>}
               <ShopPanel
                 cosmeticsOnly={watchTab === 'cosmetics'}
@@ -693,7 +701,7 @@ function GameExperience() {
         <MicrophoneControl enabled={micEnabled} speaking={speaking} choose={chooseMic} setEnabled={setMicEnabled} onSpeakingChange={setSpeaking} />
         {active && <button type="button" onClick={resetArena} className="chip">Back to the docket</button>}
       </footer>
-      <FacePaint open={facePaintOpen} onOpenChange={setFacePaintOpen} color={playerColor} equipped={equipped} />
+      <FacePaint color={playerColor} speaking={speaking} />
       {tuning && <TuningPanel />}
       {booting && <JoiningScreen onDone={() => setBooting(false)} />}
     </main></BeltProvider></FlashlightProvider>
@@ -831,6 +839,10 @@ type GameCanvasProps = {
   onAtBoard: (near: boolean) => void
   onScare: (scared: boolean) => void
   /** DNA won in BTM */
+  /** Whose it is, once their save has been found */
+  wallet: string | null
+  /** DNA into a box, or out of one */
+  onPost: (dna: number) => Promise<void>
   onEarn: (dna: number, why: string, /** It is up on a counter already, and nobody wants telling twice */ quiet?: boolean) => void
   /** What level they are, and which Monster they turn into */
   rank: Rank
@@ -841,6 +853,7 @@ type GameCanvasProps = {
   onLevel: (many: number) => void
   /** Still alive when the lights came on in BTM */
   onSurvive: () => void
+  onRotten: () => void
 }
 
 function GameCanvas({ onRendererReady, ...arenaProps }: GameCanvasProps) {
@@ -907,8 +920,8 @@ function underfoot(map: GameMap, x: number, z: number, y = 0): Ground {
   return map.startsWith('challenge-') || map === 'cargo' && GRATED.includes(areaAt(x, z)?.id ?? '') ? 'plate' : 'deck'
 }
 
-function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equipped: ownHat, outfit: ownClothes, owned, coins, plushieEquipped: ownPlushie, gear: ownGear, darkness, onDarknessChange, inventoryBusy, failedAction, onInventoryAction, micEnabled, onMicToggle, hue, watchOpen, watchTab, onWatchToggle, onWatchTab, onHueChange, onTravel, onChooseChallenge, neonGlow, neonUnlocked, onNeonGlowChange, onChallengeBeaten, onAtBoard, onScare, onEarn, onSurvive, onLevel, rank, beast, onBeast }: Omit<GameCanvasProps, 'onRendererReady'>) {
-  const { map, busy, teleportToMap } = useMapTravel()
+function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equipped: ownHat, outfit: ownClothes, owned, coins, plushieEquipped: ownPlushie, gear: ownGear, darkness, onDarknessChange, inventoryBusy, failedAction, wallet, onPost, onInventoryAction, micEnabled, onMicToggle, hue, watchOpen, watchTab, onWatchToggle, onWatchTab, onHueChange, onTravel, onChooseChallenge, neonGlow, neonUnlocked, onNeonGlowChange, onChallengeBeaten, onAtBoard, onScare, onEarn, onRotten, onSurvive, onLevel, rank, beast, onBeast }: Omit<GameCanvasProps, 'onRendererReady'>) {
+  const { map, busy: travelling, teleportToMap } = useMapTravel(), painting = useSyncExternalStore(easel.subscribe, easel.isOpen, () => false), /** On the way somewhere, or off painting their face: either way, not here */ busy = travelling || painting
   /** What they really have on, and what everybody sees, which is that with whatever the mirror on the bus is lending them */
   const real = useMemo(() => ({ hat: ownHat, clothes: ownClothes, plushie: ownPlushie, gear: ownGear }), [ownHat, ownClothes, ownPlushie, ownGear]), lent = useSyncExternalStore(tryOn.subscribe, () => tryOn.get().what, () => null)
   const { hat: equipped, clothes, plushie: plushieEquipped, gear } = useMemo(() => dressed(real, lent), [real, lent])
@@ -1035,8 +1048,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
     }
     return () => { colossal.place = () => {} }
   })
-  // Nothing to be done with an easel once something is after you
-  useEffect(() => { if (isMall && mall.phase === 'hunt') easel.set(false) }, [isMall, mall.phase])
+  useEffect(() => { vrMultiplayer.hush(painting); return () => vrMultiplayer.hush(false) }, [painting])
   const ground = useMemo(() => groundOf(map), [map])
   const previousWorld = useRef([new Vector3(), new Vector3()])
   const handVelocity = useRef([new Vector3(), new Vector3()])
@@ -1092,8 +1104,10 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
   /** R and F, each until whoever wants to know has asked */
   const racked = useRef(false), grabbed = useRef(false)
   const [scared, setScared] = useState(false)
+  // Nothing to be done with an easel once something is after you
+  useEffect(() => { if (isMall && mall.phase === 'hunt' || scared || travelling || !active) easel.leave() }, [isMall, mall.phase, scared, travelling, active])
   const armSeat = useRef<Object3D>(null)
-  const scratches = useScratches(), ruin = useRuin(), paint = useMyFace()
+  const dusty = useSyncExternalStore(dust.subscribe, dust.get, () => 0), armColor = dusted(playerColor, dusty), scratches = useScratches(), ruin = useRuin(), paint = useMyFace()
   /** Where bubbles come out of the arm drawn on a flat screen */
   const nozzle = useRef<Object3D>(null)
   const { gl } = useThree()
@@ -1359,7 +1373,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
 
       // Controller order is not guaranteed, so match hands by handedness. Untracked hands are posed by the viewer.
       const handState = (side: 'left' | 'right') => {
-        const controller = controllers.find(item => item.visible && (item.userData.inputSource as XRInputSource | undefined)?.handedness === side)
+        const controller = painting ? undefined : controllers.find(item => item.visible && (item.userData.inputSource as XRInputSource | undefined)?.handedness === side)
         const p = controller ? limbsMine.longer(side === 'left' ? 0 : 1, controller.getWorldPosition(s.hand), headPos, yawIn(headQuat)) : headPos
         const q = controller?.getWorldQuaternion(s.handTurn) ?? headQuat
         return {
@@ -1369,6 +1383,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         }
       }
 
+      // Nobody in: it hangs from wherever they left it, with its chin on its chest
+      const empty = painting && !cloudGoing.eaten ? s.handTurn.setFromEuler(new Euler(-LIMP.nod, yawIn(headQuat), LIMP.loll, 'YXZ')) : null
       vrMultiplayer.broadcastLocalState({
         id: vrMultiplayer.localId,
         username: vrMultiplayer.localUsername || NO_NAME,
@@ -1377,18 +1393,18 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         outfit: clothes,
         map,
         head: {
-          position: [headPos.x, headPos.y, headPos.z],
-          rotation: [headQuat.x, headQuat.y, headQuat.z, headQuat.w],
+          position: cloudGoing.eaten ? [cloudGoing.eaten.x, cloudGoing.eaten.y, cloudGoing.eaten.z] : [headPos.x, headPos.y - (empty ? LIMP.sinks : 0), headPos.z],
+          rotation: empty ? [empty.x, empty.y, empty.z, empty.w] : [headQuat.x, headQuat.y, headQuat.z, headQuat.w],
         },
         leftHand: handState('left'),
         rightHand: handState('right'),
-        speaking,
+        speaking: painting ? 0 : speaking, painting: painting || undefined,
         neonGlow,
         plushie: plushieEquipped,
-        small: little || undefined,
+        small: little || undefined, cloud: dust.step || undefined,
         unseen: powers.unseen || undefined, aura: isShip && shaft.golden || undefined,
         gear: [...gear], playing: toys.playing, notes: toys.notes, blowing: toys.blowing, glowing: toys.glowing, fidget: toys.fidget, pocket: toys.pocket, toy: toys.flown, buddy: toys.buddy, tipple: toys.tipple, trick: toys.trick, limbs: limbsMine.told(state.camera.getWorldQuaternion(s.lookOut)),
-        face: myFace.get().on ? myFace.get().id ?? undefined : undefined,
+        face: myFace.get().on ? myFace.get().id ?? undefined : undefined, look: lookCode(myFace.worn()),
         ...(isColossal ? { tiny: colossal.tiny || undefined, gut: colossal.gut?.who, chest: colossal.gut?.chest || undefined, arms: colossal.tiny && colossal.tools.some(Boolean) ? colossal.tools : undefined, hunt: minced() } : (isMall || mallRun.form) && { hunt: mallRun.told() }), ...(isMall && { beast }),
         ...(isCargo && {
           scratches: cargoHud.get().scratches, hidden: cargoRun.locker >= 0, down: cargoRun.dying, hold: cargoRun.hold ?? undefined, ruin: cargoRun.ruin,
@@ -1668,7 +1684,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       return
     }
     // ---- On the back of something. That has moved, so they have.
-    if (isClouds && active) { storm.place(performance.now()); const under = s.gap.copy(player.current).add(bodyOffset.current); under.y += legs.current; if (storm.carry(under, s.away)) { player.current.add(s.away); rig.current?.position.copy(player.current); for (const hand of [0, 1]) if (handReady.current[hand]) previousWorld.current[hand].add(s.away) } }
+    if (isClouds && active) { storm.place(performance.now()); twister.place(performance.now()); const under = s.gap.copy(player.current).add(bodyOffset.current); under.y += legs.current; if (storm.carry(under, s.away) || twister.carry(under, s.away)) { player.current.add(s.away); rig.current?.position.copy(player.current); for (const hand of [0, 1]) if (handReady.current[hand]) previousWorld.current[hand].add(s.away) } }
     if (isColossal && colossal.out) { const { at, going } = colossal.out; colossal.out = null; if (at) { if (isPresenting) blink(); player.current.copy(at).sub(bodyOffset.current).y -= legs.current } rig.current?.position.copy(player.current); velocity.current.copy(going); pushed.flying = colossal.aloft; handReady.current = [false, false] }
 
     // ---- On somebody, or on something with a motor in it. That has moved, so they have.
@@ -1756,6 +1772,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       if (!isClouds || !limbsMine.winged || held || limp || weightless || climb.hanging) { if (sail.on) sail.stop() }
       else if (cloudGoing.thrown) { sail.stop(); if (velocity.current.y < 1) cloudGoing.thrown = false }
       else if (!sail.on && hover > (velocity.current.y > 0.5 ? 1 : 0.45)) { sail.start(velocity.current, isPresenting ? yawIn(bodyLook(state.camera, s.look)) : desktopCamera.current?.rotation.y ?? 0); pushed.flying = false; playCanvasSound(0.7); buzz('both', 0.5, 120) }
+      // Straight up off the ground, if they are lit and that is where anybody is standing
+      if (isClouds && limbsMine.winged && limbsMine.burning && !sail.on && !cloudGoing.thrown && hover <= 0.45) velocity.current.y = Math.max(velocity.current.y, 5.4)
       if (sail.on) {
         const hold = holds.current
         if (isPresenting) { holdOf(limbsMine.hands[0], limbsMine.turns[0], limbsMine.hands[1], limbsMine.turns[1], yawIn(bodyLook(state.camera, s.look)), hold); const down = -(strokes.current[0].y + strokes.current[1].y) / 2; if (strokes.current.every(one => one.y < -1.1) && sail.flap(down)) { playCanvasSound(Math.min(1, down / 3)); buzz('both', 0.6, 90) } }
@@ -1764,16 +1782,25 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
           hold.look = node?.rotation.y ?? 0; hold.pitch = MathUtils.clamp((node?.rotation.x ?? 0) * 1.05 + has('s', 'arrowdown') * 0.55 - has('w', 'arrowup') * 0.6, -1, 1); hold.bank = MathUtils.damp(hold.bank, has('d') - has('a'), 6, dt)
           // Going round takes the view round with it, or they would be flying sideways
           if (node && hold.bank) node.rotation.y -= hold.bank * 0.95 * dt
-          if ((beaten || keys.current.has(' ')) && sail.flap(3)) playCanvasSound(0.8)
+          if (beaten && sail.flap(3)) playCanvasSound(0.8)
         }
-        sail.step(dt, velocity.current, hold, lifts(feet.x, feet.y, feet.z)); falling.current = 0; cloudGoing.floats = false
+        sail.step(dt, velocity.current, hold, lifts(feet.x, feet.y, feet.z), limbsMine.burning); falling.current = 0; cloudGoing.floats = false
         if (t > beatAt.current) { beatAt.current = t + 0.9 - Math.min(0.55, sail.speed * 0.02) + Math.random() * 0.3; if (sail.speed > 13) { playCanvasSound(Math.min(0.5, (sail.speed - 11) * 0.035)); buzz('both', 0.12 + sail.speed * 0.008, 60) } }
       }
+      if (!isClouds) dust.fade(dt)
       const spread = limbsMine.spread; spread.k = MathUtils.damp(spread.k, sail.on ? 1 : 0, 6, dt); spread.pitch = MathUtils.damp(spread.pitch, sail.on ? holds.current.pitch : 0, 7, dt); spread.bank = sail.on ? sail.lean : spread.bank * Math.exp(-7 * dt); cloudGoing.speed = sail.on ? sail.speed : 0
       if (shaker.current && isClouds && !isPresenting) shaker.current.rotation.z = MathUtils.damp(shaker.current.rotation.z, sail.on ? -sail.lean * 0.3 : 0, 5, dt)
       // Coming down with nothing to come down on, or with half of what it takes
       if (isClouds && !sail.on && (cloudGoing.floats || limbsMine.sails(0) || limbsMine.sails(1)) && hover > 0.3) { velocity.current.y -= 9.81 * dt; feather(velocity.current, isPresenting ? null : strolling.current, dt); falling.current = Math.min(falling.current, 3.6) }
       else if (!running && !weightless && !soaring && !sail.on) velocity.current.y -= (isChallenge ? CHALLENGE_GRAVITY : 9.81) * dt * (thrown ? THROW.falls : little ? LITTLE.falls : 1)
+      // ---- The big wind. From a way off it is only a wind; near enough to, and it has them, and nothing above this has any say in it at all.
+      if (isClouds && !held && !weightless) {
+        const wind = twister.blow(dt, feet, velocity.current, performance.now(), s.stride)
+        if (wind === 'has') { if (sail.on) sail.stop(); pushed.flying = true; falling.current = 0; cloudGoing.floats = true; if (t > beatAt.current) { beatAt.current = t + 0.4; playCanvasSound(0.7); buzz('both', 0.6, 200) } }
+        else if (wind === 'throws') { pushed.flying = true; cloudGoing.thrown = cloudGoing.floats = true; playFallSound(1); playCanvasSound(1); jolt(0.7); buzz('both', 1, 500) }
+        else if (wind === 'house') { if (isPresenting) blink(); player.current.copy(s.stride).sub(bodyOffset.current).y -= legs.current; rig.current?.position.copy(player.current); handReady.current = [false, false]; pushed.flying = false; cloudGoing.floats = false; falling.current = 0; playLandSound(0.9); jolt(0.5); buzz('both', 0.8, 220) }
+        else if (wind === 'pulls') pushed.flying = true
+      }
       // On a keyboard: Space, held, with a wall in the way. Hand over hand until there is no more of it, and then over.
       const climber = scaling.current, eager = !isPresenting && !weightless && !winged && !isChallenge && !legged && keys.current.has(' ') && !held && !limp && arms > 0 && swimming.current < AFLOAT && !sliding.current
       climber.held = eager ? climber.held + dt : 0
@@ -1881,8 +1908,9 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         if (!plunging.current) { plunging.current = true; playFallSound(1); buzz('both', 0.5, 600) }
         if (player.current.y < SHAFT.gone && !busy) { cloudGoing.falling = true; teleportToMap('clouds'); playMusic('clouds') }
       } else plunging.current = false
-      if (isClouds && player.current.y < FALLS) { cloudGoing.falling = true; blink(); playFallSound(0.7); sail.stop() }
-      if (!Number.isFinite(player.current.lengthSq()) || player.current.y < (isClouds ? FALLS : isCargo ? -90 : -15) || player.current.y > (isClouds ? CEILING + 2 : 75)) {
+      // Past here it is not up to them any more (components/DragonMeal.tsx)
+      if (isClouds && player.current.y < FALLS - 26) { cloudGoing.falling = true; blink(); sail.stop() }
+      if (!Number.isFinite(player.current.lengthSq()) || player.current.y < (isClouds ? FALLS - 26 : isCargo ? -90 : -15) || player.current.y > (isClouds ? CEILING + 2 : 75)) {
         pushed.flying = false
         spawn()
       }
@@ -1926,7 +1954,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         stepDistance.current += travelled
         if (stepDistance.current > stride) {
           const strength = MathUtils.clamp(speed / 5, 0.35, 1.1)
-          if (legged) (limbs.low || strides ? playTalonSound : playPistonStepSound)(strength * 0.75 * FEEL.sound.footsteps); else metalSteps.foot(underfoot(map, x, z, feet.y), strength)
+          if (legged) (limbs.low || strides ? playTalonSound : playPistonStepSound)(strength * 0.75 * FEEL.sound.footsteps); else metalSteps.foot(underfoot(map, x, z, feet.y), strength); if (isClouds && !cloudGoing.swept && twister.inside < 0) dust.add()
           buzz(m.foot % 2 ? 'right' : 'left', FEEL.haptics.footstep * strength, 28)
           stepDistance.current = 0; m.foot = (m.foot + 1) % 2
         }
@@ -2064,21 +2092,21 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
               {shape ? <><MonsterPalm beast={shape} controller={controllers[index]} index={index} /><group position={[0, 0, -0.09]} ref={element => { fingerVisuals.current[index] = [null, element, null] }} /></> : <>
               <group name="palm"><OwnHand controller={controllers[index]} glove={gear.includes('moltenglove')} indoors={!isMall}>
               <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <Bone of="palm" fresh={fresh} />}>
-              <mesh castShadow scale={[1.08, 0.5, 0.9]}><sphereGeometry args={[0.07, 20, 16]} /><Skin outfit={outfit} part="hand" color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} /></mesh>
+              <mesh castShadow scale={[1.08, 0.5, 0.9]}><sphereGeometry args={[0.07, 20, 16]} /><Skin outfit={outfit} part="hand" color={armColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} /></mesh>
               {/* +Y is the hand back; fingers stay -Z and curl toward the -Y palm. */}
-              <mesh position={[0, 0.034, -0.005]} scale={[1, 0.18, 0.8]}><sphereGeometry args={[0.057, 16, 12]} /><Skin outfit={outfit} part="hand" color={playerColor} glow={neonGlow * GLOW_STRENGTH} metalness={0.7} roughness={0.3} /></mesh>
+              <mesh position={[0, 0.034, -0.005]} scale={[1, 0.18, 0.8]}><sphereGeometry args={[0.057, 16, 12]} /><Skin outfit={outfit} part="hand" color={armColor} glow={neonGlow * GLOW_STRENGTH} metalness={0.7} roughness={0.3} /></mesh>
               {[-0.035, 0.035].map(x => <mesh key={`knuckle-${x}`} position={[x, 0.03, -0.045]}><sphereGeometry args={[0.019, 12, 8]} /><meshStandardMaterial color="#566764" metalness={0.8} roughness={0.35} /></mesh>)}
               </Boned>
               {[-0.035, 0.035].map((x, finger) => (
                 <group key={finger} position={[x, 0, -0.04]} ref={element => { fingerVisuals.current[index][finger] = element }}>
                   <Boned outfit={outfit} controller={controllers[index]} bone={fresh => BONE_FINGERS.slice(finger * 2, finger * 2 + 2).map(({ at, size }) => <group key={at[0]} position={[at[0] - x, 0.001, at[2] + 0.04]} scale={size}><Bone of="digit" fresh={fresh} /></group>)}><mesh position={[0, 0, -0.04]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-                    <capsuleGeometry args={[0.027, 0.08, 4, 10]} /><Skin outfit={outfit} part="hand" color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} />
+                    <capsuleGeometry args={[0.027, 0.08, 4, 10]} /><Skin outfit={outfit} part="hand" color={armColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} />
                   </mesh></Boned>
                 </group>
               ))}
               <group position={[0.06, 0, 0]} ref={element => { fingerVisuals.current[index][2] = element }}>
                 <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <group position={[BONE_THUMB[0] - 0.06, BONE_THUMB[1], BONE_THUMB[2]]} rotation={[0, -0.95, 0]} scale={0.86}><Bone of="digit" fresh={fresh} /></group>}><mesh position={[0.02, -0.006, -0.024]} rotation={[0, 0.82, -Math.PI / 2]} castShadow>
-                  <capsuleGeometry args={[0.025, 0.05, 4, 10]} /><Skin outfit={outfit} part="hand" color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} />
+                  <capsuleGeometry args={[0.025, 0.05, 4, 10]} /><Skin outfit={outfit} part="hand" color={armColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.6} />
                 </mesh></Boned>
               </group>
               </OwnHand></group>
@@ -2088,14 +2116,14 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
               {(!shape || !isMall || isSandbox || mall.phase === 'waiting') && <WristWatch rank={rank} beast={beast} onBeast={onBeast} onLevel={onLevel} cutOff={noInternet} neonUnlocked={neonUnlocked} neonGlow={neonGlow} onNeonGlow={onNeonGlowChange} controller={controllers[index]} controllers={controllers} fingerVisuals={fingerVisuals} open={watchOpen} tab={watchTab} hue={hue} darkness={darkness} onDarkness={onDarknessChange} color={playerColor} speaking={speaking} equipped={ownHat} coins={coins} outfit={ownClothes} owned={owned} plushieEquipped={ownPlushie} gear={ownGear} inventoryBusy={inventoryBusy} failedAction={failedAction} onInventoryAction={onInventoryAction} micEnabled={micEnabled} onMicToggle={onMicToggle} onToggle={onWatchToggle} onTab={onWatchTab} onHue={onHueChange} onTravel={onTravel} onChooseChallenge={onChooseChallenge} />}
             </group>
             <mesh ref={element => { armVisuals.current[index] = element; return firstPersonOnly.ref(element) }} name="own-arms" visible={false} castShadow>
-              {shape ? <MonsterSleeve beast={shape} part="upper" controller={controllers[index]} index={index} /> : <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <Bone of="upper-metre" fresh={fresh} />}><mesh castShadow><cylinderGeometry args={[0.085, 0.095, 1, 16]} /><Skin outfit={outfit} color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.42} /></mesh>
-              <LimbWear outfit={outfit} part="upper" top={0.085} bottom={0.095} />{(scratches > 2 || outfit === 'survivor') && <LimbScratches top={0.085} bottom={0.095} height={0.8} wrap={Math.PI * 2} turns={2} />}</Boned>}
+              {shape ? <MonsterSleeve beast={shape} part="upper" controller={controllers[index]} index={index} /> : <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <Bone of="upper-metre" fresh={fresh} />}><mesh castShadow><cylinderGeometry args={[0.085, 0.095, 1, 16]} /><Skin outfit={outfit} color={armColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.42} /></mesh>
+              <LimbWear outfit={outfit} part="upper" top={0.085} bottom={0.095} />{dusty > 0 && <CloudFluff step={dusty} top={0.085} bottom={0.095} seed={index + 1} stretch={0.3} />}{(scratches > 2 || outfit === 'survivor') && <LimbScratches top={0.085} bottom={0.095} height={0.8} wrap={Math.PI * 2} turns={2} />}</Boned>}
             </mesh>
-            <mesh ref={node => { forearms.current[index] = node; return firstPersonOnly.ref(node) }} name="own-arms" visible={false}>{shape ? <MonsterSleeve beast={shape} part="fore" controller={controllers[index]} index={index} /> : <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <Bone of="fore-metre" fresh={fresh} />}><mesh><cylinderGeometry args={[0.065, 0.085, 1, 12]} /><Skin outfit={outfit} color={playerColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.42} /></mesh><LimbWear outfit={outfit} part="fore" top={0.065} bottom={0.085} />{(scratches > index || outfit === 'survivor') && <LimbScratches top={0.065} bottom={0.085} height={0.8} wrap={Math.PI * 2} turns={2} />}</Boned>}</mesh>
+            <mesh ref={node => { forearms.current[index] = node; return firstPersonOnly.ref(node) }} name="own-arms" visible={false}>{shape ? <MonsterSleeve beast={shape} part="fore" controller={controllers[index]} index={index} /> : <Boned outfit={outfit} controller={controllers[index]} bone={fresh => <Bone of="fore-metre" fresh={fresh} />}><mesh><cylinderGeometry args={[0.065, 0.085, 1, 12]} /><Skin outfit={outfit} color={armColor} glow={neonGlow * GLOW_STRENGTH} roughness={0.42} /></mesh><LimbWear outfit={outfit} part="fore" top={0.065} bottom={0.085} />{dusty > 0 && <CloudFluff step={dusty} top={0.065} bottom={0.085} seed={index + 4} stretch={0.3} />}{(scratches > index || outfit === 'survivor') && <LimbScratches top={0.065} bottom={0.085} height={0.8} wrap={Math.PI * 2} turns={2} />}</Boned>}</mesh>
             <mesh ref={node => { elbowVisuals.current[index] = node; return firstPersonOnly.ref(node) }} name="own-arms" visible={false}>{shape ? <MonsterSleeve beast={shape} part="elbow" controller={controllers[index]} index={index} /> : <Boned outfit={outfit} controller={controllers[index]} bone={() => null}><mesh><sphereGeometry args={[0.09, 12, 10]} /><meshStandardMaterial color="#53605e" metalness={0.7} /></mesh></Boned>}</mesh>
           </group>
         ))}
-        {!scared && !monster && !mall.dying && !(isLastCall && dining === 'ghost') && !headAway && <FirstPersonArms torn={isMall ? mall.torn : isColossal ? brickTorn : lone ? 1 : 0} pulled={(isMall ? mall.pulled : 0) | hiddenArms} active={active} color={playerColor} neonGlow={neonGlow} seat={armSeat} scratches={scratches} ruin={ruin} bubbles={gear.includes('bubblegun')} nozzle={nozzle} outfit={outfit} gear={gear} indoors={!isMall} />}
+        {!scared && !monster && !mall.dying && !(isLastCall && dining === 'ghost') && !headAway && <FirstPersonArms torn={isMall ? mall.torn : isColossal ? brickTorn : lone ? 1 : 0} pulled={(isMall ? mall.pulled : 0) | hiddenArms} active={active} color={armColor} dusty={dusty} neonGlow={neonGlow} seat={armSeat} scratches={scratches} ruin={ruin} bubbles={gear.includes('bubblegun')} nozzle={nozzle} outfit={outfit} gear={gear} indoors={!isMall} />}
         <OwnWounds controllers={controllers} uppers={armVisuals} forearms={forearms} hands={handVisuals} color={playerColor} />
         {/* Always mounted: adding a light later would stall the game while every surface recompiles. */}
         <pointLight position={[0, 0.6, -0.5]} color={playerColor} intensity={dark ? 0 : neonGlow * 9} distance={5} decay={1.7} />
@@ -2123,7 +2151,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
           <CargoShip />
           <TrophyWall />
           <Blood />
-          <CargoPlay active={active} player={player} playSpace={rig} screenCamera={desktopCamera} controllers={controllers} fingerVisuals={fingerVisuals} firing={firing} onCaught={beginScare} onReleased={endScare} onKill={onKill} />
+          <CargoPlay active={active} player={player} playSpace={rig} screenCamera={desktopCamera} controllers={controllers} fingerVisuals={fingerVisuals} firing={firing} onCaught={beginScare} onReleased={endScare} onKill={onKill} onRotten={onRotten} />
         </Suspense>
       )}
       {isMall && (
@@ -2148,7 +2176,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
         <Suspense fallback={<Arriving words="FALLING" below="this may take a moment" />}>
           <CloudsMap />
           <BloodOn map="clouds" />
-          <CloudsPlay active={active && !busy} player={player} offset={bodyOffset} controllers={controllers} camera={desktopCamera} coins={coins ?? 0} onEarn={onEarn} onHold={() => teleportToMap('cargo')} clicking={() => { const now = tapped.current && !limbsMine.crawl; tapped.current = false; return now }} />
+          <CloudsPlay active={active && !busy} player={player} offset={bodyOffset} controllers={controllers} camera={desktopCamera} coins={coins ?? 0} rig={rig} guest={{ color: playerColor, equipped, outfit, gear, paint }} onCaught={beginScare} onReleased={endScare} onEarn={onEarn} onHold={() => teleportToMap('cargo')} clicking={() => { const now = tapped.current && !limbsMine.crawl; tapped.current = false; return now }} />
         </Suspense>
       )}
       {shape && <MonsterViewArms beast={shape} camera={desktopCamera} />}{shape === 'dredge' && <OwnChain />}{shape === 'coil' && <OwnSprings />}{shape === 'enforcer' && <OwnHooks />}{shape === 'gantry' && <OwnWires beast="gantry" />}{runs(shape) && <OwnLegs />}{isMall && <SelfDestructWatch controllers={controllers} />}
@@ -2202,6 +2230,7 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       <TicketConfetti ground={ground} />
       {outfit === 'waitersuit' && !shape && <OwnNapkin controllers={controllers} elbows={elbowVisuals} />}
       <OwnPocketJackpot gear={gear} active={active} hidden={isLastCall || little || scared || monster || isMall && mall.dying} controllers={controllers} elbows={elbowVisuals} ground={ground} indoors={!isMall} />
+      {outfit === 'dragonoutfit' && active && !scared && !monster && !mall.dying && <OwnBreath speaking={micEnabled ? speaking : 0} />}
       <OwnBuddy gear={gear} color={playerColor} active={active} hidden={isLastCall || little || scared || monster || isMall && mall.dying} controllers={controllers} ground={ground} speaking={speaking} busy={index => cameraHand.current === index || limbBusy.current[index] || personalBelt.held === index || heldBy.current === index} />
       <PlayerGear gear={gear} active={active} hidden={isLastCall || little || scared || monster || isMall && mall.dying} controllers={controllers} elbows={elbowVisuals} screenNozzle={nozzle} />
       <Bubbles />
@@ -2217,7 +2246,8 @@ function Arena({ active, muted, onDefeat, onKill, playerColor, speaking, equippe
       <LimbPlay active={active && !busy && !scared} map={map} ground={ground} controllers={controllers} keys={keys} rig={rig} screen={desktopCamera} neck={neck} looks={turns} uppers={armVisuals} forearms={forearms} elbows={elbowVisuals} hands={handVisuals} robot={practiceRobot} firing={firing} color={playerColor} blocked={engaged} grabbing={() => { const now = grabbed.current; grabbed.current = false; return now }} />
       <LimbFights active={active && !busy && (!scared || isCargo)} map={map} ground={ground} controllers={controllers} keys={keys} respawn={() => { if (isChallenge) shaft.fail(); spawn(); rig.current?.position.copy(player.current) }} blocked={engaged} />
       <LooseThings active={active && !busy && !scared} limbsOnly={isColossal || isLastCall} map={map} ground={ground} controllers={controllers} blocked={engaged} grabbing={() => { const now = grabbed.current; grabbed.current = false; return now }} />
-      <FaceEasel controllers={controllers} fingerVisuals={fingerVisuals} color={playerColor} />
+      <DnaStands map={map} active={active && !busy && !scared} ground={ground} player={player} offset={bodyOffset} controllers={controllers} fingerVisuals={fingerVisuals} coins={coins ?? 0} who={wallet} onPost={onPost} />
+      <FaceEasel controllers={controllers} color={playerColor} speaking={speaking} />
       <PersonalKnife controllers={controllers} fingers={fingerVisuals} player={player} robot={practiceRobot} active={active && !scared && !monster && !isColossal && !isLastCall} />
       <ShoulderPlushie equipped={plushieEquipped && !scared && !monster && !mall.dying && !(mall.torn & 2)} speaking={speaking} hat={equipped} controllers={controllers} seat={plushieSeat} />
       <VRCamera controllers={controllers} fingerVisuals={fingerVisuals} active={active} hidden={scared} map={map} hand={cameraHand} />
@@ -2249,9 +2279,10 @@ const HORNS = { id: 'horns', type: 'Cosmetic', name: 'Demon horns', price: 0 } a
 const MOD_HAT = { id: 'modhat', type: 'Cosmetic', name: 'Moderator Hat', price: 0 } as const
 const OWNER_CROWN = { id: 'ownercrown', type: 'Cosmetic', name: 'Owner\'s Crown', price: 0 } as const
 const SURVIVOR = { id: 'survivor', type: 'Cosmetic', name: 'BTM survivor', price: 0 } as const
+const ROT = { id: 'rot', type: 'Cosmetic', name: 'Rot', price: 0 } as const
 /** Nobody sells these. They have to be earned, and this is where. */
-const WON_AT: Partial<Record<string, string>> = { horns: 'TOP OF IMPOSSIBLE', survivor: 'LIVE THROUGH BTM' }
-type WatchEntry = ShopEntry | typeof MONSTER | typeof HORNS | typeof SURVIVOR | typeof MOD_HAT | typeof OWNER_CROWN | typeof FACE_PAINT
+const WON_AT: Partial<Record<string, string>> = { horns: 'TOP OF IMPOSSIBLE', survivor: 'LIVE THROUGH BTM', rot: '5 MIN ALIVE ON CARGO' }
+type WatchEntry = ShopEntry | typeof MONSTER | typeof HORNS | typeof SURVIVOR | typeof ROT | typeof MOD_HAT | typeof OWNER_CROWN | typeof FACE_PAINT
 /** How far apart the places to go are on the watch, top to bottom, when there are that many of them */
 const mapRow = (many: number) => 0.36 / Math.max(7, many)
 const WATCH_TABS = ['color', 'cosmetics', 'shop', 'coins', 'inventory', 'maps'] as const, OWNERS_TABS = [...WATCH_TABS, 'owner'] as const
@@ -2360,7 +2391,7 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
         ...(away ? [returnRow] : []),
       ]
   const [shopPage, setShopPage] = useState(0), [atMonsters, setAtMonsters] = useState(false)
-  const allEntries: readonly WatchEntry[] = tab === 'cosmetics' ? [MONSTER, FACE_PAINT, ...(owned.ownercrown ? [OWNER_CROWN] : []), ...(owned.modhat ? [MOD_HAT] : []), ...COSMETICS.filter(entry => owned[entry.id]), HORNS, SURVIVOR] : SHOP
+  const allEntries: readonly WatchEntry[] = tab === 'cosmetics' ? [MONSTER, FACE_PAINT, ...(owned.ownercrown ? [OWNER_CROWN] : []), ...(owned.modhat ? [MOD_HAT] : []), ...COSMETICS.filter(entry => owned[entry.id]), HORNS, SURVIVOR, ROT] : SHOP
   const pages = Math.ceil(allEntries.length / WATCH_PAGE), page = Math.min(shopPage, pages - 1)
   const entries = allEntries.slice(page * WATCH_PAGE, (page + 1) * WATCH_PAGE)
   const worn = { hat: equipped, clothes: outfit, plushie: plushieEquipped, gear }
@@ -2478,7 +2509,7 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
       const chosen = BEAST_IDS.find(id => next === `beast-${id}`); if (chosen) onBeast(chosen)
       if (next === 'page-back' || next === 'page-next') setShopPage((page + (next === 'page-next' ? 1 : pages - 1)) % pages)
       if (next.startsWith('map-')) { const row = mapRows[Number(next.slice(4))]; if (row?.enabled) row.run() }
-      if (next === 'face-paint') easel.set(!easel.get())
+      if (next === 'face-paint') easel.enter(true)
       if (next === 'cookie' || next === 'treat') personalBelt.buy(next, SHOP.find(entry => entry.id === next)!.price)
       if (next === 'random-knife') personalBelt.take(otherIndex)
       if (isShopGun(next)) personalBelt.buyShopGun(next)
@@ -2544,6 +2575,7 @@ function WristWatch({ rank, beast, onBeast, onLevel, cutOff, neonUnlocked, neonG
                 : entry.type === 'Gun' ? <group rotation={[0, Math.PI / 2, 0]} position={[0.1, -0.02, 0]} scale={0.42}><KnifeModel item={entry.id} /></group>
                 : entry.id === 'random-knife' ? <group rotation={[0, 0, 0.6]}><group rotation={[0.3, Math.PI / 2, 0]} position={[0.13, 0, 0]} scale={0.7}><KnifeModel /></group></group>
                 : isGear(entry.id) ? <group position={[0, 0.02, 0]} scale={0.85}><GearShow id={entry.id} /></group>
+                : entry.id === 'rot' ? <group position={[0, -0.05, 0]} scale={0.75}><RotSample /></group>
                 : isClothes(entry.id) || isBody(entry.id) ? <group position={[0, -0.05, 0]} scale={0.75}><BodyCosmetic item={entry.id} /></group>
                 : <HeadCosmetic item={entry.id} />}
             </group>

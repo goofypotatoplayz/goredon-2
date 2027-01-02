@@ -8,7 +8,7 @@ const made = new Map(Object.keys(AIR_LONG).map(id => { const work = drawAir(id a
 const shape = (wave: Float32Array) => { const bands = [60, 120, 240, 500, 1000, 2000].map(hz => 1 - Math.exp(-Math.PI * 2 * hz / 8000)), low = bands.map(() => 0), sum = bands.map(() => 0); for (const v of wave) bands.forEach((k, i) => { low[i] += (v - low[i]) * k; sum[i] += (low[i] - (i ? low[i - 1] : 0)) ** 2 }); const all = Math.hypot(...sum.map(Math.sqrt)); return sum.map(s => Math.sqrt(s) / all) }
 
 describe('what each map is like to stand in', () => {
-  test('every map has one, and the water park has the recording', () => { expect(Object.keys(AIR_LOUD).sort()).toEqual([...Object.keys(AIR_LONG), 'park'].sort()); expect(existsSync('public/audio/water-stream.mp3')).toBe(true) })
+  test('the ones that have one have one, and the Clouds have the recording', () => { expect(Object.keys(AIR_LOUD).sort()).toEqual([...Object.keys(AIR_LONG), 'clouds'].sort()); expect(existsSync('public/audio/wind-lake.mp3')).toBe(true) })
   test('they are all about as loud as each other, never crackle, and never click when they come round', () => {
     for (const [id, { sides, turns }] of made) for (const side of sides) {
       let sum = 0, most = 0, step = 0; side.forEach((v, i) => { sum += v * v; most = Math.max(most, Math.abs(v)); if (i) step = Math.max(step, Math.abs(v - side[i - 1])) })

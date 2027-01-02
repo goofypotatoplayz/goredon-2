@@ -1,10 +1,11 @@
 import { Color, Vector3 } from 'three'
 import { dice } from './cargoTextures'
-import { collideSolids, solidContact, solidFloor, type Solid } from './solids'
+import { puffSeed, puffsOf } from './cloudPuffs'
+import { BODY_RADIUS, collideSolids, STEP_HEIGHT, solidContact, solidFloor, type Solid } from './solids'
 
 /**
  * THE CLOUDS. A long way up, or a long way down, depending on how anybody got here. This is where each of them is and what there is to
- * stand on: how they look is in components/CloudsMap.tsx. What is under somebody's feet is plain boxes that nobody ever sees.
+ * stand on: how they look is in components/CloudsMap.tsx. What is under somebody's feet is plain boxes that nobody ever sees, and every ball of the cloud round them.
  * Metres. Everybody turns up on `home`, which has its top at nothing.
  */
 export interface Pad { /** From the middle of the cloud it is part of */ x: number; z: number; hx: number; hz: number; yaw: number; /** Over the top of the rest of it */ up: number }
@@ -45,42 +46,106 @@ export const COUNTER_AT = on('home', -5.1, -1.7, 0.95), HATCH_AT = on('home', -4
 /** Where the wings hang, left one and right one, from the foot of the rack */
 export const PEGS = [{ x: -0.62, y: 1.18, z: 0.16 }, { x: 0.62, y: 1.18, z: 0.16 }] as const
 export type ChestId = 'anvil' | 'lee' | 'crown'
-export interface ChestSpot extends Stood { id: ChestId; /** What has to be done about it first */ lock: 'birds' | 'hoops'; birds: number; dna: number; /** Something to hit things with, instead */ weapon: boolean }
-export const CHESTS: readonly ChestSpot[] = [
-  { id: 'anvil', ...on('anvil', -4.4, -3.6, 0.7, 0.6), lock: 'birds', birds: 4, dna: 120, weapon: false },
-  { id: 'lee', ...on('lee', -5.6, 2.9, 2.2, 0.3), lock: 'birds', birds: 6, dna: 0, weapon: true },
-  { id: 'crown', ...on('crown', 3.5, -3.2, -0.6, 0.9), lock: 'hoops', birds: 0, dna: 200, weapon: false },
-]
+/** None of them stay put. Which cloud each of them is on, and what is in it, is down to one number that everybody has been told. */
+export interface ChestSpot extends Stood { readonly id: ChestId; /** What has to be done about it first: whoever is stood over it, or all eight hoops */ readonly lock: 'guard' | 'hoops'; /** Something to hit things with, as well */ readonly weapon: boolean; /** Which cloud, out of CHEST_ISLES */ isle: number; seed: number; dna: number }
+/** Everywhere one of them might turn up: not where everybody lands, and not on a stepping stone with no room to get past */
+export const CHEST_ISLES = ['anvil', 'lee', 'crown', 'rag', 'jetty', 'anvil-step', 'step-a', 'step-b', 'step-c', 'step-d'] as const
+const chestOf = (id: ChestId, lock: ChestSpot['lock'], weapon: boolean): ChestSpot => ({ id, lock, weapon, isle: 0, seed: 1, dna: 0, x: 0, y: 0, z: 0, yaw: 0 })
+export const CHESTS: readonly ChestSpot[] = [chestOf('anvil', 'guard', false), chestOf('lee', 'guard', true), chestOf('crown', 'hoops', false)]
 const turned = (s: Stood, x: number, z: number) => ({ x: s.x + x * Math.cos(s.yaw) + z * Math.sin(s.yaw), z: s.z - x * Math.sin(s.yaw) + z * Math.cos(s.yaw) })
 const box = (s: Stood, hx: number, hz: number, tall: number): Solid => ({ x: s.x, z: s.z, hx, hz, yaw: s.yaw, bottom: s.y - 0.2, top: s.y + tall, handsPass: true })
 export const cloudSolids: readonly Solid[] = [
   ...ISLES.flatMap(i => i.pads.map(p => overPad(i, p))),
-  box(RACK_AT, 0.95, 0.12, 1.7), box(COUNTER_AT, 0.5, 0.12, 1.5), ...CHESTS.map(c => ({ ...box(c, 0.5, 0.34, 0.62), handsPass: false })),
+  box(RACK_AT, 0.95, 0.12, 1.7), box(COUNTER_AT, 0.5, 0.12, 1.5),
 ]
+const chestBoxes: readonly Solid[] = CHESTS.map(c => ({ ...box(c, 0.5, 0.34, 0.62), handsPass: false }))
 export const pegAt = (side: 0 | 1, out: Vector3) => { const p = PEGS[side], at = turned(RACK_AT, p.x, p.z); return out.set(at.x, RACK_AT.y + p.y, at.z) }
 /** Somewhere on a thing that has been stood on a cloud, from its own foot */
 export const beside = (s: Stood, x: number, y: number, z: number, out: Vector3) => { const at = turned(s, x, z); return out.set(at.x, s.y + y, at.z) }
 
-/** Nothing underneath but this, and nobody has ever seen the bottom of it. Past here they are put back. */
-export const FALLS = -34, SEA = -30, CEILING = 95, EDGE = 150
+/** Nothing underneath but this, and nobody has ever seen the bottom of it. Anybody who gets down this far has been smelt. */
+export const FALLS = -21, SEA = -30, CEILING = 95, EDGE = 150
 export const CLOUD_SPAWNS = [{ x: 0.4, z: 4.6 }, { x: -1.9, z: 3.2 }, { x: 2.3, z: 1.1 }, { x: -3.3, z: 0.4 }, { x: 1.2, z: -2.4 }, { x: -6.0, z: -2.9 }] as const
 
 /** Everything there is to ask about solid, near enough to matter */
 const CELL = 8, grid = new Map<number, Solid[]>(), NONE: Solid[] = [], key = (i: number, j: number) => (i + 64) * 256 + j + 64
-for (const s of cloudSolids) { const r = Math.hypot(s.hx, s.hz) + 1.4; for (let i = Math.floor((s.x - r) / CELL); i <= Math.floor((s.x + r) / CELL); i++) for (let j = Math.floor((s.z - r) / CELL); j <= Math.floor((s.z + r) / CELL); j++) { const k = key(i, j), has = grid.get(k); if (has) has.push(s); else grid.set(k, [s]) } }
+function cells(x: number, z: number, r: number, each: (k: number) => void) { for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) each(key(i, j)) }
+const into = <T,>(map: Map<number, T[]>, k: number, one: T) => { const has = map.get(k); if (has) has.push(one); else map.set(k, [one]) }
+const settle = (s: Solid) => cells(s.x, s.z, Math.hypot(s.hx, s.hz) + 1.4, k => into(grid, k, s)), lift = (s: Solid) => cells(s.x, s.z, Math.hypot(s.hx, s.hz) + 1.4, k => { const has = grid.get(k), i = has?.indexOf(s) ?? -1; if (i >= 0) has!.splice(i, 1) })
+for (const s of cloudSolids) settle(s)
+for (const s of chestBoxes) settle(s)
 const near = (x: number, z: number) => grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE
 
-/** Something else to stand on that does not keep still: says how high it is there, or nothing (./skyDragon.ts) */
-export const ridden: { floor: ((at: Vector3, feet: number) => number) | null } = { floor: null }
-export const cloudContact = (at: Vector3): Vector3 | null => solidContact(at, near(at.x, at.z)) ?? ((ridden.floor?.(at, at.y) ?? -Infinity) > at.y - 0.12 ? new Vector3(0, 1, 0) : null)
-export const cloudFloor = (at: Vector3) => Math.max(solidFloor(at, at.y, near(at.x, at.z)), ridden.floor?.(at, at.y) ?? -Infinity)
+// ---- Chests, which move about -------------------------------------------------------------------------------------------------
+/** Puts one of them on that cloud. The same two numbers put it in the same place, with the same in it, in everybody's game. */
+export function placeChest(id: ChestId, at: number, seed: number) {
+  const n = CHESTS.findIndex(c => c.id === id), c = CHESTS[n], s = chestBoxes[n], i = isle(CHEST_ISLES[at]), r = dice(seed * 13 + n * 7 + 3); r()
+  const p = i.pads[Math.floor(r() * i.pads.length)], a = (r() * 2 - 1) * Math.max(0, p.hx - 0.85), b = (r() * 2 - 1) * Math.max(0, p.hz - 0.8), x = p.x + a * Math.cos(p.yaw) + b * Math.sin(p.yaw), z = p.z - a * Math.sin(p.yaw) + b * Math.cos(p.yaw)
+  c.isle = at; c.seed = seed; c.dna = c.lock === 'hoops' ? 200 + Math.floor(r() * 11) * 10 : 100 + Math.floor(r() * 11) * 10; c.x = i.x + x; c.z = i.z + z; c.y = Math.max(...i.pads.filter(q => { const [u, v] = inPad(q, x, z); return u < 1 && v < 1 }).map(q => q.up), p.up) + i.top
+  // With its back to the edge, near enough
+  c.yaw = Math.atan2(-x, -z) + (r() - 0.5) * 1.2; lift(s); s.x = c.x; s.z = c.z; s.yaw = c.yaw; s.bottom = c.y - 0.2; s.top = c.y + 0.62; settle(s)
+}
+/** Another cloud for one of them: never the one it is on, and never one with a chest on it already */
+export function otherIsle(random: () => number) { const free = CHEST_ISLES.map((_, i) => i).filter(i => !CHESTS.some(c => c.isle === i)); return free[Math.floor(random() * free.length)] }
+
+// ---- The balls they are made of -----------------------------------------------------------------------------------------------
+/** How far along and across a pad somewhere is: under one of each and it is on it */
+function inPad(p: Pad, x: number, z: number, more = 0): readonly [number, number] { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [Math.abs(dx * c - dz * s) / (p.hx + more), Math.abs(dx * s + dz * c) / (p.hz + more)] }
+interface Ball { x: number; y: number; z: number; r: number; /** Half as tall as it is */ h: number; isle: Isle }
+const balls = new Map<number, Ball[]>(), NO_BALLS: Ball[] = []
+ISLES.forEach((i, n) => { for (const p of puffsOf(i, puffSeed(n))) { const b: Ball = { x: i.x + p.x, y: i.top + p.y, z: i.z + p.z, r: p.r * 0.98, h: p.r * p.squash * 0.98, isle: i }; cells(b.x, b.z, b.r + 1, k => into(balls, k, b)) } })
+const ballsNear = (x: number, z: number) => balls.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NO_BALLS
+/** The top of a cloud is pressed flat wherever there is somewhere to stand on it. Nothing of it sticks up over this. */
+function flatAt(i: Isle, x: number, z: number) { let flat = -Infinity; for (const p of i.pads) { const [a, b] = inPad(p, x - i.x, z - i.z, 0.35); if (a < 1 && b < 1) flat = Math.max(flat, i.top + p.up) } return flat }
+/** As steep as anybody can stand on: this far out from the top of a ball, where the edge of it is one */
+const STEEP = 0.8
+/** How high the cloud itself is there, for somebody whose feet were at so much. Round the sides of it as well as on top. */
+function ballFloor(x: number, z: number, feet: number) {
+  let floor = -Infinity
+  for (const b of ballsNear(x, z)) { const d = Math.hypot(x - b.x, z - b.z) / b.r; if (d > STEEP) continue; let top = b.y + b.h * Math.sqrt(1 - d * d); const flat = flatAt(b.isle, x, z); if (top > flat && flat > -Infinity) top = flat; if (top <= feet + STEP_HEIGHT && top > floor) floor = top }
+  return floor
+}
+const out = new Vector3(), ballAt = new Vector3()
+/** Which way is out of whatever ball this is inside, or nothing if it is not. For hands. */
+function ballContact(at: Vector3): Vector3 | null {
+  let deepest = 0, found = false
+  for (const b of ballsNear(at.x, at.z)) {
+    ballAt.set((at.x - b.x) / (b.r + 0.1), (at.y - b.y) / (b.h + 0.1), (at.z - b.z) / (b.r + 0.1)); const deep = 1 - ballAt.length(); if (deep <= 0) continue
+    const flat = flatAt(b.isle, at.x, at.z); if (at.y > flat + 0.02 && flat > -Infinity) continue
+    if (deep > deepest) { deepest = deep; found = true; out.set(ballAt.x / b.r, ballAt.y / b.h, ballAt.z / b.r).normalize() }
+  }
+  return found ? out.clone() : null
+}
+/** Shoves a body out of the side of anything it has walked into the side of, or the bottom of anything it has come up under */
+function outOfBalls(position: Vector3, previous: Vector3, velocity: Vector3, height: number, radius: number) {
+  for (const b of ballsNear(position.x, position.z)) {
+    const flat = flatAt(b.isle, position.x, position.z); if (flat > -Infinity && previous.y >= flat - STEP_HEIGHT) continue
+    const y = Math.max(position.y + 0.1, Math.min(position.y + height, b.y)), across = (b.r + radius), up = b.h + 0.05; ballAt.set((position.x - b.x) / across, (y - b.y) / up, (position.z - b.z) / across); const far = ballAt.length(); if (far >= 1) continue
+    // On top of it, or close enough to be: that is floor
+    const d = Math.hypot(position.x - b.x, position.z - b.z) / b.r; if (d < STEEP && previous.y >= b.y + b.h * Math.sqrt(1 - d * d) - STEP_HEIGHT) continue
+    if (far < 1e-3) ballAt.set(0, -1, 0); out.set(ballAt.x / across, ballAt.y / up, ballAt.z / across).normalize()
+    if (out.y < -0.7) { position.y = Math.min(position.y, b.y - up * Math.sqrt(Math.max(0, 1 - (ballAt.x ** 2 + ballAt.z ** 2))) - height); if (velocity.y > 0) velocity.y = 0; continue }
+    // Along the ground, as far as it takes to be outside it at this height. Never up: that is what bouncing is.
+    const slice = across * Math.sqrt(Math.max(0.02, 1 - ballAt.y * ballAt.y)), dx = position.x - b.x, dz = position.z - b.z, now = Math.hypot(dx, dz), nx = now > 1e-3 ? dx / now : 1, nz = now > 1e-3 ? dz / now : 0
+    const push = Math.min(0.35, slice - now); if (push <= 0) continue; position.x += nx * push; position.z += nz * push; const into = velocity.x * nx + velocity.z * nz; if (into < 0) { velocity.x -= nx * into; velocity.z -= nz * into }
+  }
+}
+
+type Ride = ((at: Vector3, feet: number) => number) | null
+/** Things to stand on that do not keep still: each says how high it is there, or nothing (./skyDragon.ts, ./skyTwister.ts) */
+export const ridden: { floor: Ride; house: Ride } = { floor: null, house: null }
+const rides = (at: Vector3, feet: number) => Math.max(ridden.floor?.(at, feet) ?? -Infinity, ridden.house?.(at, feet) ?? -Infinity)
+export const cloudContact = (at: Vector3): Vector3 | null => solidContact(at, near(at.x, at.z)) ?? ballContact(at) ?? (rides(at, at.y) > at.y - 0.12 ? new Vector3(0, 1, 0) : null)
+export const cloudFloor = (at: Vector3) => Math.max(solidFloor(at, at.y, near(at.x, at.z)), ballFloor(at.x, at.z, at.y), rides(at, at.y))
 export function collideClouds(position: Vector3, previous: Vector3, velocity: Vector3, height: number, radius?: number) {
-  const { floor } = collideSolids(position, previous, velocity, near(position.x, position.z), height, radius)
+  const { floor } = collideSolids(position, previous, velocity, near(position.x, position.z), height, radius); outOfBalls(position, previous, velocity, height, radius ?? BODY_RADIUS)
   // Out as far as it goes, and then the wind is against them
   const far = Math.hypot(position.x, position.z); if (far > EDGE) { position.x *= EDGE / far; position.z *= EDGE / far; const out = (velocity.x * position.x + velocity.z * position.z) / EDGE; if (out > 0) { velocity.x -= position.x / EDGE * out; velocity.z -= position.z / EDGE * out } }
   if (position.y > CEILING) { position.y = CEILING; velocity.y = Math.min(0, velocity.y) }
-  return Math.max(floor, ridden.floor?.(position, previous.y) ?? -Infinity)
+  return Math.max(floor, ballFloor(position.x, position.z, previous.y), rides(position, previous.y))
 }
+
+CHESTS.forEach((c, n) => placeChest(c.id, n, 1))
 
 // ---- Warm air -------------------------------------------------------------------------------------------------------------
 /** Somewhere it is going up. Anybody with wings goes up with it. */

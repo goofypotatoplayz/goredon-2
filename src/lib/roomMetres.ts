@@ -13,6 +13,7 @@ export function scaled(play: Play, by: number): Play {
     case 'add': return { ...play, things: play.things.map(t => ({ ...t, at: big(t.at), going: big(t.going) })) }
     case 'drop': return { ...play, at: big(play.at), going: big(play.going) }
     case 'limb': return { ...play, at: big(play.at) }
+    case 'dna': return play.what === 'made' ? { ...play, out: big(play.out), lands: big(play.lands) } : play
     default: return play
   }
 }

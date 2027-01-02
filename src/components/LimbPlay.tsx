@@ -11,7 +11,7 @@ import { climb as shaft } from '@/lib/curses'
 import { table } from '@/lib/lastCallTable'
 import { comfort } from '@/lib/comfort'
 import { Crawler } from '@/lib/crawler'
-import { from, playBuzzSound, playClampSound, playClangSound, playCreakSound, playFleshHitSound, playGrabSound, playRicochetSound, playStrainSound, playSwipeSound, playTalonSound, playWinchSound, playZapSound } from '@/lib/gameSounds'
+import { from, playBuzzSound, playJetSound, playServoSound, playClampSound, playClangSound, playCreakSound, playFleshHitSound, playGrabSound, playRicochetSound, playStrainSound, playSwipeSound, playTalonSound, playWinchSound, playZapSound } from '@/lib/gameSounds'
 import type { Ground } from '@/lib/ground'
 import { buzz } from '@/lib/haptics'
 import { Gait } from '@/lib/limbGait'
@@ -26,7 +26,7 @@ import { vrMultiplayer, type NetworkPlayer } from '@/lib/multiplayer'
 import { nightShift } from '@/lib/nightShift'
 import { NUT_FACTS, shootable } from '@/lib/nutCrewAI'
 import { brief, briefTurn, type Play } from '@/lib/playNews'
-import { swat } from '@/lib/skyFlock'
+import { swat } from '@/lib/skyGuards'
 import { shrink } from '@/lib/shrinkWatch'
 import { FEEL } from '@/lib/tuning'
 import { canHang, trophies } from '@/lib/trophies'
@@ -65,7 +65,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
 }) {
   useSyncExternalStore(limbs.subscribe, () => limbs.revision, () => 0)
   const [vr, setVr] = useState(false), pressed = useRef(new Set<string>()), state = useRef({ active }); useEffect(() => { state.current.active = active })
-  const x = useRef({ pull: null as Pull | null, creak: 0, shut: [false, false], stick: [false, false], /** Whether each of the buttons that turn something on and off was down last time */ press: [false, false], held: 0, /** Which one that is, on a keyboard */ taking: null as Socket | 'head' | null, gait: new Gait(), floor: 0, twist: null as number | null, turned: 0, crawler: null as Crawler | null, crawlShut: false, slapAt: 0, was: 0, /** Whoever each claw has its wires on, and since when */ wired: SOCKETS.map(() => null as { id: string; since: number; said: number } | null), next: [0, 0, 0, 0], until: [0, 0, 0, 0], bite: 0, patter: 0, dead: false, last: [] as string[], lean: new Vector3(), leanFrom: null as Vector3 | null, tumble: null as unknown, level: new Quaternion(), roll: new Quaternion(), told: new Set<string>(), view: new Vector3() })
+  const x = useRef({ /** Which of those were down last time, and when the jets were last heard */ wings: { triggers: false, back: false, roar: 0, told: false }, pull: null as Pull | null, creak: 0, shut: [false, false], stick: [false, false], /** Whether each of the buttons that turn something on and off was down last time */ press: [false, false], held: 0, /** Which one that is, on a keyboard */ taking: null as Socket | 'head' | null, gait: new Gait(), floor: 0, twist: null as number | null, turned: 0, crawler: null as Crawler | null, crawlShut: false, slapAt: 0, was: 0, /** Whoever each claw has its wires on, and since when */ wired: SOCKETS.map(() => null as { id: string; since: number; said: number } | null), next: [0, 0, 0, 0], until: [0, 0, 0, 0], bite: 0, patter: 0, dead: false, last: [] as string[], lean: new Vector3(), leanFrom: null as Vector3 | null, tumble: null as unknown, level: new Quaternion(), roll: new Quaternion(), told: new Set<string>(), view: new Vector3() })
   const v = useMemo(() => ({ eyes: new Vector3(), local: new Vector3(), turn: new Quaternion(), look: new Quaternion(), aim: new Vector3(), ahead: new Vector3(), root: new Vector3(), at: [new Vector3(), new Vector3()], turns: [new Quaternion(), new Quaternion()], seat: new Vector3(), elbow: new Vector3(), w: new Vector3(), u: new Vector3(), to: new Vector3(), q: new Quaternion(), e: new Euler() }), [])
 
   useEffect(() => {
@@ -136,7 +136,8 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
   /** What each of them does with its trigger down */
   const work = (i: Socket, down: boolean, now: number, dt: number) => {
     const s = x.current, kind = kindOn(i), at = limbs.hands[i], aim = v.aim.set(0, 0, -1).applyQuaternion(limbs.turns[i]).clone(), bit = 1 << i, fresh = down && !(s.was & bit); s.was = down ? s.was | bit : s.was & ~bit
-    if (!kind || kind === 'arm' || kind === 'wing' || !fights(map)) { s.wired[i] = null; limbs.on &= ~bit; return }
+    if (kind === 'wing') return // See below: it takes both hands
+    if (!kind || kind === 'arm' || !fights(map)) { s.wired[i] = null; limbs.on &= ~bit; return }
     if (kind === 'saw') {
       if (down && fresh) buzz(SIDES[i % 2], 0.6, 90)
       if (down && (s.bite -= dt) <= 0) {
@@ -215,7 +216,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
       else {
         v.at[h].set(sideOf(h) * 0.27, -0.29, -0.6)
         // Nobody flies with their hands in front of them
-        if (limbs.sails(h)) { const { k, pitch, bank } = limbs.spread; v.at[h].lerp(v.u.set(sideOf(h) * 0.74, -0.2 + pitch * 0.1 + bank * sideOf(h) * -0.2, -0.46), 0.35 + k * 0.65) }
+        if (limbs.sails(h)) { const { k, pitch, bank } = limbs.spread; v.at[h].lerp(v.u.set(sideOf(h) * 0.7, -0.19 + pitch * 0.1 + bank * sideOf(h) * -0.2, -0.62), 0.35 + k * 0.65) }
         v.at[h].applyQuaternion(v.turn).add(v.eyes); v.turns[h].copy(v.turn)
       }
       limbs.longer(h, v.at[h], v.eyes, yaw)
@@ -346,6 +347,15 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
     // ---- What is on the ends of their arms
     limbs.blasts.length = Math.min(limbs.blasts.length, 2)
     for (const i of SOCKETS) work(i, free && !s.crawler && !(i > 1 && limbs.walks) && !limbs.slack[i] && (inside ? !!limbs.arms[i] && (pad(i % 2)?.buttons[0]?.value ?? 0) > 0.5 : firing.current), now, dt)
+    // ---- Wings. Grey hands like anybody's, until every trigger there is goes down at once. Either grip, and they are hands again. R does both, on a keyboard.
+    const worn = ([0, 1] as const).filter(h => limbs.wears(h)), triggers = worn.length > 0 && free && !limbs.out && (inside ? worn.every(h => (pad(h)?.buttons[0]?.value ?? 0) > 0.55) : keys.current.has('r')), back = worn.length > 0 && free && (inside ? worn.some(h => (pad(h)?.buttons[1]?.value ?? 0) > 0.6) : keys.current.has('r')), w = s.wings
+    if (!worn.length) limbs.jets = limbs.burning = false
+    else {
+      const opens = !limbs.jets && triggers && !w.triggers, shuts = limbs.jets && back && !w.back; if (opens || shuts) { limbs.jets = opens; limbs.changed(); from(v.eyes, near => { playServoSound(near); playClampSound(near * (opens ? 0.9 : 0.6)); if (opens) playJetSound(near) }); buzz('both', opens ? 1 : 0.5, opens ? 260 : 120) }
+      limbs.burning = limbs.jets && free && (inside ? triggers : keys.current.has(' ')); if (limbs.burning && now > w.roar) { w.roar = now + 190; playJetSound(0.5); buzz('both', 0.3, 200) }
+      for (const h of worn) { if (limbs.jets) limbs.on |= 1 << h; else limbs.on &= ~(1 << h); if (limbs.burning) limbs.on |= 4 << h; else if (!limbs.arms[h + 2]) limbs.on &= ~(4 << h) }
+      if (worn.length === 2 && !w.told) { w.told = true; toast('Two grey robot hands. Or are they.', { description: inside ? 'Both triggers opens them into wings. Hold both for the jets. Either grip folds them back into hands.' : 'R opens them into wings, and R again folds them back into hands. Hold Space for the jets.', duration: 7000 }) }
+    } w.triggers = triggers; w.back = back
     if (inside && free && !limbs.walks) for (const h of [0, 1] as const) { const down = !!pad(h)?.buttons[3]?.pressed; if (down && !s.stick[h]) spareHand((h + 2) as 2 | 3, h); s.stick[h] = down }
     s.shut[0] = grips[0]; s.shut[1] = grips[1]; taps.clear()
 
@@ -399,7 +409,7 @@ export function LimbPlay({ active, map, ground, controllers, keys, rig, screen, 
       {SOCKETS.map(i => {
         const slot = limbs.arms[i], side = sideOf(i), off = () => limbs.slack[i]; if (slot === 'own' && !off() || !slot && i > 1) return null
         const kind = slot && slot !== 'own' ? slot.kind : 'arm', from = (seat: Vector3) => { seatOf(i, v.eyes, v.turn, yawIn(v.turn), seat); if (!vr && i < 2) seat.add(v.u.set(side * 0.1, -0.06, -0.06).applyQuaternion(v.turn)); return seat }, stands = () => i > 1 && limbs.walks, long = lengthOf(kind)
-        return slot ? <Fragment key={i}><FittedArm side={side} kind={kind} colour={slot === 'own' ? color : slot.colour} bare={i > 1} cut={slot === 'own' ? undefined : slot.cut} grip={() => holding(i) ? 1 : 0.12 + squeeze(controllers, i % 2) * 0.88} working={() => !!(limbs.on & 1 << i)} at={(seat, hand, turn) => {
+        return slot ? <Fragment key={i}><FittedArm side={side} kind={kind} colour={slot === 'own' ? color : slot.colour} bare={i > 1} cut={slot === 'own' ? undefined : slot.cut} grip={() => holding(i) ? 1 : 0.12 + squeeze(controllers, i % 2) * 0.88} working={() => !!(limbs.on & 1 << i)} open={() => limbs.jets ? limbs.burning ? 2 : 1 : 0} at={(seat, hand, turn) => {
           if (!seen() || vr && !controllers.some(c => c.visible)) return false
           from(seat); hand.copy(limbs.hands[i]); turn.copy(limbs.turns[i]); const slack = off(); if (slack) { seat.add(slack.off); if (!vr) hand.add(slack.off) }
           if (stands()) { x.current.gait.foot(side > 0 ? 1 : 0, limbs.runner.crawl, seat, yawIn(v.turn), x.current.floor, long.upper + long.fore, performance.now() / 1000, hand); turn.setFromAxisAngle(UP, yawIn(v.turn)) } return true

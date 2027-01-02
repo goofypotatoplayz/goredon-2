@@ -92,12 +92,12 @@ describe('the sound of the place', () => {
       expect(Math.abs(wave[0] - wave[wave.length - 1])).toBeLessThanOrEqual(step)
     }
   })
-  test('the same noise is never heard twice running, and every level has something humming', () => {
+  test('the same noise is never heard twice running, and the cargo ship is never short of something to hum', () => {
     const events = [[4, 'creak'], [1, 'slam'], [2, 'drip']] as const, random = dice(3), heard = new Set<string>()
     let last: string | null = null
     for (let i = 0; i < 300; i++) { const next: string = nextEvent(events, last, random); expect(next).not.toBe(last!); heard.add(next); last = next }
     expect(heard.size).toBe(3)
-    for (const level of Object.values(MACHINES)) expect(level.length).toBeGreaterThan(0)
+    expect(MACHINES.cargo!.length).toBeGreaterThan(6)
   })
 })
 

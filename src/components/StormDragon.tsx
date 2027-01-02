@@ -23,16 +23,18 @@ export const DRAGON_PATH = '/models/sea_dragon.glb'
 useGLTF.preload(DRAGON_PATH, false, false)
 
 const nothing = () => {}, UP = new Vector3(0, 1, 0), SIDES = ['left', 'right'] as const
-const bend = { uBack: { value: BACK } as IUniform<number[]>, uFlat: { value: 0 } as IUniform<number>, uWave: { value: 0 } as IUniform<number> }
+const newBend = () => ({ uBack: { value: BACK } as IUniform<number[]>, uFlat: { value: 0 } as IUniform<number>, uWave: { value: 0 } as IUniform<number>, /** Arched over, for going back in the way it came */ uArch: { value: 0 } as IUniform<number> })
+const bend = newBend()
 /** It was made in one piece and it does not bend anywhere, so it is bent here: pulled out straight when it is tired, and never still */
-function limber(m: MeshStandardMaterial) {
+function limber(m: MeshStandardMaterial, by: ReturnType<typeof newBend> = bend) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, bend, { uFlash: skyLook.uFlash })
+    Object.assign(s.uniforms, by, { uFlash: skyLook.uFlash })
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      uniform float uBack[21], uFlat, uWave;
+      uniform float uBack[21], uFlat, uWave, uArch;
       float backAt( float y ) { float k = clamp( ( y + 1.0 ) * 10.0, 0.0, 19.999 ); int i = int( floor( k ) ); return mix( uBack[ i ], uBack[ i + 1 ], fract( k ) ); }`).replace('#include <begin_vertex>', `#include <begin_vertex>
       float y0 = position.y; transformed.z += uFlat * ( backAt( y0 ) - ${LEVEL.toFixed(3)} ) * ( 1.0 - smoothstep( 0.5, 0.78, y0 ) );
-      transformed.x += sin( y0 * 2.6 + uWave * 1.9 ) * 0.055 * pow( clamp( 0.8 - y0, 0.0, 2.4 ), 1.35 );`)
+      transformed.x += sin( y0 * 2.6 + uWave * 1.9 ) * 0.055 * pow( clamp( 0.8 - y0, 0.0, 2.4 ), 1.35 );
+      transformed.z += uArch * pow( max( 0.55 - y0, 0.0 ), 2.0 );`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * ( 0.1 + uFlash * 0.7 );')
   }
   m.customProgramCacheKey = () => 'limber'; return m
@@ -47,12 +49,18 @@ function tailShape() {
 /** From how it was made to how it flies: belly down, and the top of its head in front */
 const LAY = new Matrix4().set(-1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1).scale(new Vector3(DRAGON.size, DRAGON.size, DRAGON.size))
 /** Whatever shape the file is in, out of it comes one piece for each of its materials, two high, with the middle of it in the middle */
-function read(scene: Group) {
+function read(scene: Group, by: ReturnType<typeof newBend> = bend) {
   scene.updateMatrixWorld(true); const parts: { shape: BufferGeometry; stuff: MeshStandardMaterial }[] = []
   scene.traverse(o => { if (!(o instanceof Mesh)) return; const shape = (o.geometry as BufferGeometry).clone().applyMatrix4(o.matrixWorld), stuff = o.material as MeshStandardMaterial, had = parts.find(p => p.stuff === stuff), one = had && mergeGeometries([had.shape, shape]); if (had && one) { had.shape.dispose(); shape.dispose(); had.shape = one } else parts.push({ shape, stuff }) })
   let low = Infinity, high = -Infinity; for (const p of parts) { p.shape.computeBoundingBox(); low = Math.min(low, p.shape.boundingBox!.min.y); high = Math.max(high, p.shape.boundingBox!.max.y) }
-  const k = 2 / Math.max(1e-3, high - low); for (const p of parts) { p.shape.translate(0, -(low + high) / 2, 0).scale(k, k, k); const m = p.stuff.clone(); m.roughness = Math.max(0.82, m.roughness); m.metalness = 0.02; m.envMapIntensity = 0.3; m.emissiveIntensity = Math.min(0.9, m.emissiveIntensity); p.stuff = limber(m) }
+  const k = 2 / Math.max(1e-3, high - low); for (const p of parts) { p.shape.translate(0, -(low + high) / 2, 0).scale(k, k, k); const m = p.stuff.clone(); m.roughness = Math.max(0.82, m.roughness); m.metalness = 0.02; m.envMapIntensity = 0.3; m.emissiveIntensity = Math.min(0.9, m.emissiveIntensity); p.stuff = limber(m, by) }
   return parts
+}
+/** Another one, with a back of its own to bend: for whatever it is doing when it is not out in the open */
+export function spareDragon(scene: Group) {
+  const by = newBend(), parts = read(scene, by), tail = tailShape(), hide = limber(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: DoubleSide }), by), root = new Group(), laid = new Group(); laid.matrix.copy(LAY); laid.matrixAutoUpdate = false
+  for (const mesh of [...parts.map(p => new Mesh(p.shape, p.stuff)), new Mesh(tail, hide)]) { mesh.frustumCulled = false; mesh.raycast = nothing; laid.add(mesh) } root.add(laid)
+  return { root, by, dispose: () => { for (const p of parts) { p.shape.dispose(); p.stuff.dispose() } tail.dispose(); hide.dispose() } }
 }
 /** A way down for it, different every time, with the odd bit that goes nowhere */
 function fork(shape: BufferGeometry, a: Vector3, b: Vector3) {
@@ -99,7 +107,7 @@ export function StormDragon({ active, controllers, camera, eyes, feet, onEarn }:
       if (play.kind !== 'sky') return
       if (play.what === 'storm') storm.begin(performance.now(), play.seed, play.age, play.got); else if (play.what === 'gem') pluck(play.which, false)
     }
-    // B, for anybody who cannot wait twenty five minutes to find out whether it works
+    // B, for anybody who cannot wait seven minutes to find out whether it works
     const key = (event: KeyboardEvent) => { if (event.key.toLowerCase() !== 'b' || event.repeat || !on.current || storm.start !== null || event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return; start() }
     vrMultiplayer.onPlay.add(hear); window.addEventListener('keydown', key); return () => { vrMultiplayer.onPlay.delete(hear); window.removeEventListener('keydown', key) }
   }, [pluck, start])

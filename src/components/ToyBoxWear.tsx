@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, EquirectangularReflectionMapping, type Group, LatheGeometry, type Mesh, MeshStandardMaterial, SRGBColorSpace, Vector2, type BufferGeometry } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { shape } from '@/lib/cloth'
-import type { FaceFrames } from '@/lib/facePaint'
+import type { FaceLook } from '@/lib/facePaint'
 import { FaceDrawing } from './RobotAvatar'
 
 // What came out of the toy box: a head, a crown, a suit of armour that something was delivered in, and a watch that is not a toy.
@@ -18,7 +18,7 @@ const shine = () => glint ??= Object.assign(sheet(128, 64, pen => { const g = pe
 const STUD = 0.29, BLOCK = { half: 0.6, tall: 1.02, y: -0.46 } as const
 const studShape = () => new LatheGeometry([[0, 0.15], [0.165, 0.15], [0.182, 0.144], [0.19, 0.13], [0.19, 0]].map(([x, y]) => new Vector2(x, y)), 34)
 /** Goes on over a head, and then there is no telling there was ever anything else. In the terms of a hat: a head is 0.48 across the radius and 0.46 down. */
-export function BrickHead({ paint, speaking = 0, color = '#f5cd2f' }: { paint?: FaceFrames | null; speaking?: number; color?: string }) {
+export function BrickHead({ paint, speaking = 0, color = '#f5cd2f' }: { paint?: FaceLook | null; speaking?: number; color?: string }) {
   const skin = useMemo(() => new MeshStandardMaterial({ color, roughness: 0.22, metalness: 0, envMap: shine(), envMapIntensity: 0.32 }), [color])
   return <group>
     <mesh castShadow receiveShadow raycast={nothing} position={[0, BLOCK.y, 0]} geometry={shape('brick-head', () => new RoundedBoxGeometry(BLOCK.half * 2, BLOCK.tall, BLOCK.half * 2, 4, 0.05))} material={skin} dispose={null} />

@@ -1,56 +1,47 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial } from 'three'
+import { AdditiveBlending, type BufferGeometry, ConeGeometry, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three'
 import { Cutter } from './arcadeKit'
 import { dice } from './cargoTextures'
-import { SHORT } from './limbs'
 
 /**
- * A wing, in the two pieces an arm comes in: shoulder to elbow, and elbow to a good way past the hand. Tent canvas over tent poles,
- * patched by whoever had it last. +z is out along it, y is up, and `side` says which way the back edge hangs: 1 is towards +x.
+ * A wing, in the two pieces an arm comes in: shoulder to elbow, and elbow to a good way past the hand. Shut, all of it is folded flat against the back of a plain grey
+ * robot arm and nobody would know. Open, it is steel plates on struts with a jet slung under it. +z is out along it, y is up, and `side` says which way the back edge
+ * hangs: 1 is towards +x.
  */
-export const SPAN = { inner: SHORT.upper, outer: 1.62 } as const
-type Spot = readonly [out: number, back: number, sag: number]
-const CLOTH = new Color('#b3a588'), WORN = new Color('#8b8069'), DAMP = new Color('#6b6455'), PATCH = [new Color('#7d6a4c'), new Color('#98907c'), new Color('#6c7568')], tint = new Color()
-
-/** A sail between ribs: `ribs` are how far back each goes and how far out it is. It sags between them, and its back edge is not straight. */
-function sail(ribs: readonly { z: number; front: number; back: number; lift: number }[], seed: number, side: number, pos: number[], col: number[], index: number[]) {
-  const r = dice(seed), across = 6, between = 3, rows: Spot[][] = []
-  for (let i = 0; i < ribs.length - (ribs.length > 1 ? 1 : 0); i++) for (let k = i ? 1 : 0; k <= between; k++) {
-    const t = k / between, a = ribs[i], b = ribs[i + 1], slack = Math.sin(t * Math.PI), z = a.z + (b.z - a.z) * t, front = a.front + (b.front - a.front) * t, back = a.back + (b.back - a.back) * t - slack * 0.085 * (0.7 + r() * 0.6), lift = a.lift + (b.lift - a.lift) * t
-    rows.push(Array.from({ length: across + 1 }, (_, j): Spot => { const s = j / across; return [z + (r() - 0.5) * 0.008, front + (back - front) * s, lift + Math.sin(s * Math.PI * 0.85) * 0.05 - slack * 0.035 * Math.sin(s * Math.PI) - s * s * 0.05] }))
-  }
-  const first = pos.length / 3, patches = Array.from({ length: 3 }, () => ({ i: Math.floor(r() * (rows.length - 2)), j: Math.floor(1 + r() * (across - 3)), c: PATCH[Math.floor(r() * 3)] }))
-  rows.forEach((row, i) => row.forEach(([z, x, y], j) => {
-    pos.push(x * side, y, z); const s = j / across, rib = i % between ? 0 : 1
-    // Dirty along the poles, damp along the back edge, and somebody's old curtains wherever it has been through something
-    tint.copy(CLOTH).lerp(WORN, Math.min(1, rib * 0.45 + r() * 0.28)).lerp(DAMP, s * s * 0.55); const patch = patches.find(p => (i === p.i || i === p.i + 1) && (j === p.j || j === p.j + 1)); if (patch) tint.lerp(patch.c, 0.75)
-    col.push(tint.r, tint.g, tint.b)
-  }))
-  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < across; j++) { const a = first + i * (across + 1) + j, b = a + across + 1; side > 0 ? index.push(a, b, a + 1, a + 1, b, b + 1) : index.push(a, a + 1, b, a + 1, b + 1, b) }
+const STEEL = ['#8c9195', '#7d8388', '#989da0', '#737a80'], DARK = '#3a3f44', RAM = '#c3c8ca', TRIM = '#b4572c'
+type V = readonly [number, number, number]
+/** One plate: a long flat feather with a folded edge, and a dark lip where the next one slides under it */
+function plate(pen: Cutter<'flat'>, x: (n: number) => number, z: number, front: number, long: number, wide: number, lift: number, tip: number, tint: string) {
+  const top = (a: readonly (readonly [number, number, number])[], flip: boolean, colour: string) => { const p: V[] = a.map(([bx, by, bz]) => [x(bx), by, bz]); pen.plate('flat', flip ? p.reverse() : p, colour, q => [q[0], q[2]]) }
+  const edge: [number, number, number][] = [[front, lift, z - wide / 2], [front, lift, z + wide / 2], [front + long * 0.82, lift - 0.02, z + wide / 2 + tip], [front + long, lift - 0.03, z + wide * 0.12 + tip], [front + long * 0.9, lift - 0.024, z - wide * 0.42 + tip]], under = edge.map(([a, b, c]): [number, number, number] => [a, b - 0.014, c])
+  const right = x(1) > 0; top(edge, !right, tint); top(under, right, DARK); for (let i = 0; i < edge.length; i++) { const j = (i + 1) % edge.length; top([edge[i], under[i], under[j], edge[j]], !right, i === 2 || i === 3 ? TRIM : DARK) }
 }
 function build(part: 'inner' | 'outer', side: number) {
-  const pen = new Cutter<'flat'>(), pole = '#6d5b42', dark = '#3b352c', strap = '#54402c', wire = '#77736a', x = (n: number) => n * side
-  const pos: number[] = [], col: number[] = [], index: number[] = []
+  const pen = new Cutter<'flat'>(), x = (n: number) => n * side, r = dice(part === 'inner' ? 17 : 29)
   if (part === 'inner') {
-    const end = SPAN.inner; pen.rod('flat', [0, 0, -0.01], [0, 0, 0.06], 0.062, strap, 9, 0.05).rod('flat', [0, 0, 0.05], [0, 0.012, end + 0.02], 0.024, pole, 7, 0.022).rod('flat', [0, 0.005, 0.085], [0, 0.005, 0.11], 0.034, dark, 7)
-    pen.rod('flat', [0, 0.01, 0.09], [x(0.5), 0.0, 0.05], 0.011, pole, 5, 0.007).wire([[0, 0.03, 0.08], [x(0.24), 0.05, 0.16], [x(0.44), 0.0, end]], 0.003, wire)
-    sail([{ z: 0.055, front: 0.0, back: 0.5, lift: 0.006 }, { z: end, front: 0.0, back: 0.64, lift: 0.012 }], side > 0 ? 17 : 71, side, pos, col, index)
+    for (let i = 0; i < 3; i++) plate(pen, x, 0.06 + i * 0.1, 0.07, 0.42 + i * 0.07, 0.125, 0.03 - i * 0.004, 0.01, STEEL[i])
+    pen.rod('flat', [x(0.03), 0.045, 0.02], [x(0.3), 0.035, 0.28], 0.012, RAM, 7).rod('flat', [x(0.02), 0.045, 0.02], [x(0.14), 0.04, 0.135], 0.021, DARK, 8)
   } else {
-    const o = SPAN.outer, ribs = [{ z: 0, front: 0, back: 0.64, lift: 0.01 }, { z: 0.34, front: -0.01, back: 0.74, lift: 0.022 }, { z: 0.72, front: 0.02, back: 0.7, lift: 0.05 }, { z: 1.12, front: 0.1, back: 0.6, lift: 0.085 }, { z: o, front: 0.27, back: 0.4, lift: 0.13 }]
-    for (let i = 1; i < ribs.length; i++) { const a = ribs[i - 1], b = ribs[i]; pen.rod('flat', [x(a.front), a.lift, a.z], [x(b.front), b.lift, b.z], 0.023 - i * 0.003, pole, 6, 0.02 - i * 0.003) }
-    // Each pole going back, and the string it is lashed on with. One of them has been mended with a bit of pipe.
-    ribs.slice(0, 4).forEach((r, i) => { pen.rod('flat', [x(r.front), r.lift, r.z], [x(r.back * 0.97), r.lift - 0.045, r.z + (i % 2 ? 0.014 : -0.01)], 0.011, i === 2 ? '#7f837e' : pole, 5, 0.006).rod('flat', [x(r.front - 0.004), r.lift, r.z - 0.018], [x(r.front - 0.004), r.lift, r.z + 0.02], 0.028 - i * 0.002, i % 2 ? dark : strap, 6) })
-    // What a hand goes round, with rag on it
-    pen.rod('flat', [x(-0.005), -0.035, 0.2], [x(-0.005), -0.035, 0.36], 0.017, '#7b6a52', 7).rod('flat', [x(-0.005), 0, 0.2], [x(-0.005), -0.04, 0.2], 0.009, dark, 5).rod('flat', [x(-0.005), 0.01, 0.36], [x(-0.005), -0.04, 0.36], 0.009, dark, 5)
-    pen.wire([[0, 0.06, 0.02], [x(0.1), 0.13, 0.4], [x(0.06), 0.06, 1.12]], 0.003, wire).rod('flat', [x(0.02), 0.01, 0.38], [x(0.1), 0.135, 0.4], 0.008, '#7f837e', 5)
-    sail(ribs, side > 0 ? 29 : 53, side, pos, col, index)
+    // The long strut out past the hand, and a plate for every hand's width of it, each slid out from under the one before
+    pen.rod('flat', [x(0.06), 0.03, 0.02], [x(0.06), 0.05, 0.62], 0.026, DARK, 8, 0.022).rod('flat', [x(0.06), 0.05, 0.6], [x(0.16), 0.085, 1.16], 0.02, RAM, 8, 0.016).rod('flat', [x(0.16), 0.085, 1.14], [x(0.36), 0.12, 1.56], 0.014, RAM, 7, 0.006); for (const z of [0.1, 0.6, 1.15]) pen.rod('flat', [x(z > 1 ? 0.16 : 0.06), 0.02 + z * 0.04, z - 0.03], [x(z > 1 ? 0.16 : 0.06), 0.02 + z * 0.04, z + 0.03], 0.036 - z * 0.008, TRIM, 9)
+    for (let i = 0; i < 10; i++) { const k = i / 9, z = 0.06 + k * 1.4; plate(pen, x, z, 0.06 + Math.max(0, k - 0.55) ** 1.2 * 0.5, 0.68 + Math.sin(k * 2.4) * 0.1 - k * 0.34, 0.185 - k * 0.03, 0.028 + k * 0.075 - (i % 2) * 0.008, 0.02 + k * 0.17, STEEL[Math.floor(r() * 4)]) }
+    pen.rod('flat', [x(0.07), 0.055, 0.14], [x(0.44), 0.05, 0.5], 0.011, RAM, 6).rod('flat', [x(0.07), 0.065, 0.62], [x(0.4), 0.07, 0.92], 0.009, RAM, 6)
+    // The jet, slung underneath, with its mouth at the front and the business end at the back
+    const z = 0.16, y = -0.135; pen.rod('flat', [x(-0.16), y, z], [x(-0.1), y, z], 0.062, TRIM, 14, 0.078).rod('flat', [x(-0.1), y, z], [x(0.14), y, z], 0.08, '#6c7277', 14, 0.082).rod('flat', [x(0.14), y, z], [x(0.3), y, z], 0.082, DARK, 14, 0.056).rod('flat', [x(-0.165), y, z], [x(-0.158), y, z], 0.05, '#15181a', 12).rod('flat', [x(0.3), y, z], [x(0.304), y, z], 0.045, '#15181a', 12)
+    for (const dz of [-0.05, 0.05]) pen.rod('flat', [x(0), y + 0.06, z + dz], [x(0.02), 0.02, z + dz], 0.014, DARK, 6); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; pen.rod('flat', [x(-0.155), y, z], [x(-0.152), y + Math.sin(a) * 0.056, z + Math.cos(a) * 0.056], 0.006, RAM, 4) }
   }
-  const poles = pen.build()[0].shape, sailing = new BufferGeometry(); sailing.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); sailing.setAttribute('color', new BufferAttribute(Float32Array.from(col), 3)); sailing.setIndex(index); sailing.computeVertexNormals()
-  return { poles, sail: sailing }
+  return pen.build()[0].shape
 }
-const made = new Map<string, ReturnType<typeof build>>()
+/** Out of the back of the jet, from the middle of the elbow end */
+export const NOZZLE = { x: 0.3, y: -0.135, z: 0.16 } as const
+const made = new Map<string, BufferGeometry>()
 export const wingShape = (part: 'inner' | 'outer', side: number) => { const key = part + side; let has = made.get(key); if (!has) made.set(key, has = build(part, side)); return has }
-/** Flat and dry. Light comes through the cloth a bit, so the underneath of it is never black. */
-export const wingCloth = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: DoubleSide, flatShading: true }), wingWood = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 })
-wingCloth.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.16;') }
+export const wingSteel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55, side: DoubleSide, flatShading: true })
+wingSteel.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.14;') }
+/** Plain grey, which is the whole point of it */
+export const wingGrey = '#a3adb4'
+const cone = (r: number, long: number) => new ConeGeometry(r, long, 12, 1, true).rotateZ(-Math.PI / 2).translate(long / 2, 0, 0)
+export const flameShape = { wide: cone(0.058, 0.62), thin: cone(0.032, 0.4) } as const
+const flame = (color: string, opacity: number) => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false })
+export const flameStuff = { wide: flame('#ff7a22', 0.55), thin: flame('#a9dcff', 0.9) } as const
 /** A loose one has its side in its name, because one has to hang on each side of the rack. Anything else is a left. */
 export const sideOfWing = (id: string) => id.endsWith('.r') ? 1 : -1

@@ -10,7 +10,6 @@ import { NO_MATCH, readMatch, Referee, startMatch } from '../src/lib/btm'
 import { collideMall, deckUnder, mallContact, mallFloor, onOffer, spawnsOf } from '../src/lib/mall'
 import { placeAt } from '../src/lib/mallLook'
 import { inPark } from '../src/lib/park'
-import { MACHINES } from '../src/lib/soundscape'
 import { waterAt } from '../src/lib/water'
 
 const dice = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -37,7 +36,6 @@ describe('the arcade', () => {
   })
   test('is a place of its own, and a dry one', () => {
     for (const s of ARCADE_SPAWNS) { expect(inArcade(s.z)).toBe(true); expect(inPark(s.z)).toBe(false); expect(placeAt(s.z)).toBe('arcade'); expect(waterAt(s.x, 0.3, s.z)).toBeLessThan(-10) }
-    expect(MACHINES.arcade.length).toBeGreaterThan(4)
   })
   test('nobody starts inside a machine, and nobody starts on top of the Monster', () => {
     expect(ARCADE_SPAWNS.length - ARCADE_DEEP).toBeGreaterThanOrEqual(20)

@@ -1,3 +1,5 @@
+import { CloudFluff } from './CloudFluff'
+import { dusted } from '@/lib/cloudDust'
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { GLOW_STRENGTH } from '@/lib/dailyReset'
 import { useFrame } from '@react-three/fiber'
@@ -40,7 +42,8 @@ import { Bone, BoneHand, BoneTrunk, Skull, SkullEyes, SurvivorMarks, TornHead } 
 import { StrappedAnchor, SwingingAnchor } from './Fidgets'
 import { TheirPet, TheirTrick, TrickBelt } from './BusToys'
 import { CrackedHalo, GuardHelm } from './BusWear'
-import { beachShades, cracked, isBody, underGlass, visored } from '@/lib/cosmetics'
+import { DragonBreath, DragonHood, RainHood } from './SkyWear'
+import { beachShades, cracked, hooded, isBody, underGlass, visored } from '@/lib/cosmetics'
 import { Helmet, LimbWear, Skin, Sunglasses } from './Outfits'
 import { ShoulderJackpot } from './PocketJackpot'
 import { TheirBuddy } from './Buddy'
@@ -149,9 +152,9 @@ const HEAD_LIFT = 0.17
 /** Headwear is modelled for the avatar's head, which is 0.48 across the radius */
 const HAT_SCALE = HEAD_RADIUS / 0.48
 /** Name tags were measured against a bigger head. This brings them down to this one, hat and all. */
-const tagHeight = (hat: NetworkPlayer['cosmetic'], outfit?: NetworkPlayer['outfit']) => HEAD_RADIUS + (Math.max(TAG_HEIGHT[hat], outfit === 'astronaut' && underGlass(hat) ? 0.72 : visored(outfit, hat) ? 0.86 : cracked(outfit, hat) ? 0.8 : 0) - 0.34) * 0.8 + 0.04
+const tagHeight = (hat: NetworkPlayer['cosmetic'], outfit?: NetworkPlayer['outfit']) => HEAD_RADIUS + (Math.max(TAG_HEIGHT[hat], outfit === 'astronaut' && underGlass(hat) ? 0.72 : visored(outfit, hat) ? 0.86 : cracked(outfit, hat) ? 0.8 : hooded(outfit, hat) === 'dragonoutfit' ? 0.98 : hooded(outfit, hat) ? 0.7 : 0) - 0.34) * 0.8 + 0.04
 /** Name tags clear whatever is worn on top */
-const TAG_HEIGHT: Record<NetworkPlayer['cosmetic'], number> = { none: 0.56, plushie: 0.56, headphones: 0.62, cap: 0.72, halo: 0.76, propeller: 0.8, crown: 0.8, ownercrown: 1.02, viking: 0.8, cowboy: 0.8, antenna: 0.88, tophat: 0.96, party: 0.98, horns: 1.1, wizard: 1.22, modhat: 0.82, peanuthat: 1.12, peanutplush: 1.16, coilmask: 0.6, sunglasses: 0.56, vintagecap: 0.66, trafficcone: 1.3, beanie: 0.66, brickhead: 0.68, toycrown: 0.76, buscap: 0.8 }
+const TAG_HEIGHT: Record<NetworkPlayer['cosmetic'], number> = { none: 0.56, plushie: 0.56, headphones: 0.62, cap: 0.72, halo: 0.76, propeller: 0.8, crown: 0.8, ownercrown: 1.02, viking: 0.8, cowboy: 0.8, antenna: 0.88, tophat: 0.96, party: 0.98, horns: 1.1, wizard: 1.22, modhat: 0.82, peanuthat: 1.12, peanutplush: 1.16, coilmask: 0.6, sunglasses: 0.56, vintagecap: 0.66, trafficcone: 1.3, beanie: 0.66, brickhead: 0.68, toycrown: 0.76, buscap: 0.8, cloudhat: 1.24 }
 /** Clothes are cut to the avatar's body, which is taller and wider than this one */
 const CLOTHES_SCALE = [0.64, 0.46, 0.84] as const
 const HALF_TURN = new Quaternion().setFromAxisAngle(UP, Math.PI)
@@ -449,7 +452,7 @@ export function SingleRemoteVRPlayer({
 
         <group visible={!headless}>
         {/* Head Mesh */}
-        {bare ? <group rotation={[0, Math.PI, 0]}><Skull speaking={loud} fresh={worn > 2} jawless={gone('mouth')} /><SkullEyes missing={[gone('left-eye') || has('left-eye'), gone('right-eye') || has('right-eye')]} /></group> : survivor ? <group rotation={[0, Math.PI, 0]}><TornHead color={player.color} glow={glow} speaking={loud} jawless={gone('mouth')} blind={gone('left-eye') || has('left-eye')} /></group> : <mesh castShadow ref={node => { frames.head = node }}>
+        {bare ? <group rotation={[0, Math.PI, 0]}><Skull speaking={loud} fresh={worn > 2} jawless={gone('mouth')} /><SkullEyes missing={[!!player.painting || gone('left-eye') || has('left-eye'), !!player.painting || gone('right-eye') || has('right-eye')]} /></group> : survivor ? <group rotation={[0, Math.PI, 0]}><TornHead color={player.color} glow={glow} speaking={loud} jawless={gone('mouth')} blind={gone('left-eye') || has('left-eye')} /></group> : <mesh castShadow ref={node => { frames.head = node }}>
           <sphereGeometry args={[HEAD_RADIUS, 32, 26]} />
           <Skin outfit={player.outfit} color={player.color} glow={glow} metalness={0.2} roughness={0.48} wounds={soaking.head} />
         </mesh>}
@@ -458,11 +461,12 @@ export function SingleRemoteVRPlayer({
         {/* The drawing and the headwear face +Z but players look down -Z */}
         <group rotation={[0, Math.PI, 0]}>
           {cuts > 1 && !bare && <BodyScratches radius={HEAD_RADIUS} wide={0.8} tall={1.2} turn={survivor ? [0.3, -1.25, 0.2] : [0.15, 1.15, 0]} />}
-          {!bare && player.cosmetic !== 'coilmask' && !visored(player.outfit, player.cosmetic) && <FaceDrawing half={survivor} speaking={isMuted || gone('mouth') ? 0 : speaking} radius={HEAD_RADIUS + 0.004} paint={paint} bulge={() => { const pulled = bulgeOf(player.id); return pulled[0] || pulled[1] ? pulled : eyesOut(player.id) }} missing={[survivor || gone('left-eye') || has('left-eye'), gone('right-eye') || has('right-eye')]} />}
+          {!bare && player.cosmetic !== 'coilmask' && !visored(player.outfit, player.cosmetic) && <FaceDrawing blacked={player.painting} half={survivor} speaking={isMuted || gone('mouth') ? 0 : speaking} radius={HEAD_RADIUS + 0.004} paint={paint} bulge={() => { const pulled = bulgeOf(player.id); return pulled[0] || pulled[1] ? pulled : eyesOut(player.id) }} missing={[survivor || gone('left-eye') || has('left-eye'), gone('right-eye') || has('right-eye')]} />}
           {gone('mouth') && !bare && !survivor && <Suspense fallback={null}><GrossMouth radius={HEAD_RADIUS + 0.004} color={player.color} loud={() => isMuted ? 0 : (players.get(id) ?? player).speaking} /></Suspense>}
           {EYES.map((eye, i) => (gone(eye) || has(eye)) && !bare && !(survivor && !i) && <Suspense key={eye} fallback={null}><Socket radius={HEAD_RADIUS + 0.006} side={i ? -1 : 1} /></Suspense>)}
+          {player.outfit === 'dragonoutfit' && !bare && <group position={[0, -HEAD_RADIUS * 0.34, HEAD_RADIUS * 0.96]}><DragonBreath loud={loud} /></group>}
           {lost('head') && <Suspense fallback={null}><BrokenSkull radius={HEAD_RADIUS + 0.004} /></Suspense>}
-          {!lost('head') && <group position={[0, 0.46 * HAT_SCALE, 0]} scale={HAT_SCALE}><HeadCosmetic item={player.cosmetic} paint={paint} speaking={isMuted || gone('mouth') ? 0 : speaking} />{player.outfit === 'astronaut' && underGlass(player.cosmetic) && <Helmet />}{visored(player.outfit, player.cosmetic) && <GuardHelm />}{cracked(player.outfit, player.cosmetic) && <CrackedHalo />}{beachShades(player.outfit, player.cosmetic) && <Sunglasses />}</group>}
+          {!lost('head') && <group position={[0, 0.46 * HAT_SCALE, 0]} scale={HAT_SCALE}><HeadCosmetic item={player.cosmetic} paint={paint} speaking={isMuted || gone('mouth') ? 0 : speaking} />{player.outfit === 'astronaut' && underGlass(player.cosmetic) && <Helmet />}{visored(player.outfit, player.cosmetic) && <GuardHelm />}{hooded(player.outfit, player.cosmetic) === 'raincoat' && <RainHood />}{hooded(player.outfit, player.cosmetic) === 'dragonoutfit' && <DragonHood />}{cracked(player.outfit, player.cosmetic) && <CrackedHalo />}{beachShades(player.outfit, player.cosmetic) && <Sunglasses />}</group>}
         </group>
         </group>
       </group></group>
@@ -508,8 +512,8 @@ export function SingleRemoteVRPlayer({
           </Suspense>}
           <mesh ref={node => { upperArms.current[index] = node; frames[side < 0 ? 'left-arm' : 'right-arm'] = node }} visible={!lost(LIMBS.upper[index])} castShadow>
             {bony(index) ? <Bone of="upper-metre" fresh={survivor || worn > 0} /> : <><cylinderGeometry args={[0.075, 0.085, 1, 14]} />
-            <LimbWear outfit={player.outfit} part="upper" top={0.075} bottom={0.085} />{cuts > 2 && <LimbScratches top={0.075} bottom={0.085} height={0.8} wrap={Math.PI * 2} turns={2} />}
-            <Skin outfit={player.outfit} color={player.color} glow={glow} roughness={0.42} wounds={soaking.uppers[index]} trickles={3} /></>}
+            <LimbWear outfit={player.outfit} part="upper" top={0.075} bottom={0.085} />{!!player.cloud && <CloudFluff step={player.cloud} top={0.075} bottom={0.085} seed={index + 1} stretch={0.3} />}{cuts > 2 && <LimbScratches top={0.075} bottom={0.085} height={0.8} wrap={Math.PI * 2} turns={2} />}
+            <Skin outfit={player.outfit} color={dusted(player.color, player.cloud ?? 0)} glow={glow} roughness={0.42} wounds={soaking.uppers[index]} trickles={3} /></>}
           </mesh>
           <mesh ref={node => { elbows.current[index] = node }} visible={!bony(index)}>
             <sphereGeometry args={[0.085, 12, 10]} />
@@ -517,11 +521,11 @@ export function SingleRemoteVRPlayer({
           </mesh>
           <mesh ref={node => { forearms.current[index] = node; frames[side < 0 ? 'left-forearm' : 'right-forearm'] = node }} visible={!lost(LIMBS.fore[index])} castShadow>
             {bony(index) ? <Bone of="fore-metre" fresh={survivor || worn > 0} /> : <><cylinderGeometry args={[0.06, 0.075, 1, 14]} />
-            <LimbWear outfit={player.outfit} part="fore" top={0.06} bottom={0.075} />{cuts > index && <LimbScratches top={0.06} bottom={0.075} height={0.8} wrap={Math.PI * 2} turns={2} />}
-            <Skin outfit={player.outfit} color={player.color} glow={glow} roughness={0.42} wounds={soaking.fores[index]} trickles={3} /></>}
+            <LimbWear outfit={player.outfit} part="fore" top={0.06} bottom={0.075} />{!!player.cloud && <CloudFluff step={player.cloud} top={0.06} bottom={0.075} seed={index + 4} stretch={0.3} />}{cuts > index && <LimbScratches top={0.06} bottom={0.075} height={0.8} wrap={Math.PI * 2} turns={2} />}
+            <Skin outfit={player.outfit} color={dusted(player.color, player.cloud ?? 0)} glow={glow} roughness={0.42} wounds={soaking.fores[index]} trickles={3} /></>}
           </mesh>
           <group ref={node => { hands.current[index] = node }}>
-            {!lost(LIMBS.hand[index]) && (index && glove ? <IronGlove on={() => !!(players.get(id) ?? player).glowing} indoors={!inBtm(player.map)} /> : bony(index) ? <group scale={[-side, 1, 1]}><BoneHand fresh={survivor || worn > 0} /></group> : <RemoteHand side={side} color={player.color} glow={glow} outfit={player.outfit} />)}
+            {!lost(LIMBS.hand[index]) && (index && glove ? <IronGlove on={() => !!(players.get(id) ?? player).glowing} indoors={!inBtm(player.map)} /> : bony(index) ? <group scale={[-side, 1, 1]}><BoneHand fresh={survivor || worn > 0} /></group> : <RemoteHand side={side} color={dusted(player.color, player.cloud ?? 0)} glow={glow} outfit={player.outfit} />)}
             {player.playing === (side < 0 ? 'left' : 'right') && <HeldBass side={side} struck={() => notes.current} />}
             {player.gun && (side < 0) === !!player.gunLeft && <GunModel gun={player.gun} />}
           </group>
@@ -535,11 +539,11 @@ export function SingleRemoteVRPlayer({
         if (!fit) return i < 2 && !news.arms[i] ? <Fragment key={i}>{!own && <OpenWound radius={0.1} ground={underfoot} shrunk={room?.seen} drops={room?.seen} at={(seat, way) => { const b = body(); if (!b || !rootRef.current?.visible) return false; seat.set(side * 0.2, 0.31, 0).applyQuaternion(b.quaternion).add(b.position); way.set(side, 0.12, 0).applyQuaternion(b.quaternion); return true }} />}<OpenSocket radius={0.1} colour={player.color} at={(seat, way) => { const b = body(); if (!b) return false; seat.set(side * 0.2, 0.31, 0).applyQuaternion(b.quaternion).add(b.position); way.set(side, 0.32, 0).applyQuaternion(b.quaternion); return true }} /></Fragment> : null
         if (trunk) return null
         const long = lengthOf(fit.kind)
-        return <Fragment key={`${i}${news.arms[i]}${fit.cut ?? ''}`}><FittedArm side={side} kind={fit.kind} colour={fit.colour} cut={fit.cut} bare={i > 1} knee={(seat, hand, out) => { if (!stands()) return false; odds.current.gait.knee(side > 0 ? 1 : 0, how(), seat, hand, yawIn(bodyRef.current!.quaternion), long.upper, long.fore, out); return true }} working={() => !own && !!((players.get(id) ?? player).limbs?.on ?? 0) && !!((players.get(id) ?? player).limbs!.on! & 1 << i)} at={(seat, hand, turn) => {
+        return <Fragment key={`${i}${news.arms[i]}${fit.cut ?? ''}`}><FittedArm side={side} kind={fit.kind} colour={fit.colour} cut={fit.cut} bare={i > 1} knee={(seat, hand, out) => { if (!stands()) return false; odds.current.gait.knee(side > 0 ? 1 : 0, how(), seat, hand, yawIn(bodyRef.current!.quaternion), long.upper, long.fore, out); return true }} working={() => !own && !!((players.get(id) ?? player).limbs?.on ?? 0) && !!((players.get(id) ?? player).limbs!.on! & 1 << i)} open={() => { const on = (players.get(id) ?? player).limbs?.on ?? 0; return on & 1 << i ? on & 4 << i ? 2 : 1 : 0 }} at={(seat, hand, turn) => {
           const b = body(), main = hands.current[i % 2]; if (!b || !main || !rootRef.current?.visible) return false
           socket(seat)
           turn.copy(main.quaternion); const live = players.get(id) ?? player, tracked = (side < 0 ? live.leftHand : live.rightHand).visible
-          if (i < 2) { hand.copy(main.position); if (!tracked && fit.kind === 'wing') { hand.set(side * 0.74, -0.2, -0.3).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } } else { extraHand(i as 2 | 3, live.limbs?.arms[i - 2] ? main.position : null, headRef.current!.position, yawIn(b.quaternion), hand); if (!tracked && fit.kind !== 'arm') { hand.set(side * 0.47, -0.52, -0.55).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } }
+          if (i < 2) { hand.copy(main.position); if (!tracked && fit.kind === 'wing' && live.limbs?.on) { hand.set(side * 0.74, -0.2, -0.3).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } } else { extraHand(i as 2 | 3, live.limbs?.arms[i - 2] ? main.position : null, headRef.current!.position, yawIn(b.quaternion), hand); if (!tracked && fit.kind !== 'arm') { hand.set(side * 0.47, -0.52, -0.55).applyQuaternion(headRef.current!.quaternion).add(headRef.current!.position); turn.copy(headRef.current!.quaternion) } }
           // Nobody without a headset says where their hands are, so it is as long as it is
           if (i < 2 && isGraft(fit.kind) && !tracked) hand.sub(seat).multiplyScalar(REACH).add(seat)
           if (stands()) { odds.current.gait.foot(side > 0 ? 1 : 0, how(), seat, yawIn(b.quaternion), odds.current.floor, long.upper + long.fore, performance.now() / 1000, hand); turn.copy(b.quaternion) }
